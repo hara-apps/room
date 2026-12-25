@@ -55,16 +55,34 @@ details{margin-top:16px}summary{cursor:pointer;color:#dbcaff;font-weight:600}
 <form class="row" id="join"><input id="room" aria-label="Комната" autocomplete="off" placeholder="Например, planerka или 123456" required maxlength="250" autocapitalize="off">
 <button class="primary">Войти →</button><button type="button" id="save">Сохранить</button></form>
 </div>
+<section id="calls" hidden>
+<h2>Звонки</h2>
+<div id="callList" aria-live="polite"></div>
+<form class="row" id="dial">
+<select id="callRoom" required aria-label="Моя комната"></select>
+<input id="callTo" required maxlength="32" pattern="[0-9a-f]{32}" aria-label="Адрес собеседника" placeholder="Адрес собеседника" autocomplete="off">
+<button class="primary">Позвонить</button>
+</form>
+<small>Звони из своей постоянной комнаты. На ответ есть 90 секунд. Войти нужно обоим.</small>
+<details id="receive"><summary>Входящие и уведомления</summary>
+<small>Включи входящие и передай адрес тем, кто может звонить. Уведомления приходят в личку Гробовщика, даже если браузер закрыт. Проверь звук уведомлений в Telegram.</small>
+<div class="row"><button id="enableCalls">Включить</button><button id="disableCalls" hidden>Отключить</button></div>
+<label id="passLabel" hidden>Скопируй сейчас. Старый адрес отключён.
+<input readonly id="callPass" autocomplete="off" aria-label="Мой адрес"></label>
+<button id="notifyCalls" hidden>Включить push</button>
+<small id="pushNote">Дополнительно можно разрешить уведомления браузера. На iPhone открой Войсы с экрана «Домой».</small>
+</details></section>
 <div class="grid">
 <div>
 <section><h2>Сохранённые</h2><div id="stars"></div>
 <details><summary>Недавние звонки</summary><div id="history"></div><button id="clear">Очистить историю</button></details>
 </section>
 <section><h2>Мои комнаты</h2><p>Создать постоянную комнату или изменить доступ можно у <a id="bot" target="_blank" rel="noopener">Гробовщика</a> в разделе «Созвон → Мои комнаты».</p>
-<details id="linkDevice"><summary>Подключить мой список комнат</summary><form id="pair" class="stack"><label for="code">Созвон → Код для списка комнат</label>
+<details id="linkDevice"><summary>Подключить комнаты, звонки и личку</summary><form id="pair" class="stack"><label for="code">Созвон → Код для списка комнат</label>
+<small>Для звонков и диалога нажми в ответе бота «Получить код для звонков и лички» и введи второй код здесь. Он даёт доступ к личной памяти и лимитам на 30 дней.</small>
 <input id="code" type="password" maxlength="32" required autocomplete="off" placeholder="Одноразовый код из бота">
-<button>Подключить список на 30 дней</button></form></details>
-<div id="mine"></div><button id="logout" hidden>Отключить это устройство</button>
+<button>Подключить на 30 дней</button></form></details>
+<small id="access" hidden></small><div id="mine"></div><button id="logout" hidden>Отключить это устройство</button>
 <small>У закрытой комнаты остаётся свой PIN или допуск владельца.</small></section>
 </div>
 <section><h2>Контакты</h2>
@@ -220,11 +238,142 @@ async function api(path,body={}){
   if(!r.ok)throw Error(String(r.status));
   return r.json();
 }
+// Telegram delivers while this window is suspended. Poll only visible active devices.
+let callsEpoch=0, callTimer, lastCalls='';
+function stopCalls(){
+  callsEpoch++;clearTimeout(callTimer);lastCalls='';
+  $('calls').hidden=true;$('callList').replaceChildren();$('callRoom').replaceChildren();
+  $('callPass').value=$('callTo').value='';$('passLabel').hidden=true;
+}
+let pushKey;
+async function loadPush(epoch){
+  $('notifyCalls').hidden=true;
+  if(!('PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window))return;
+  try{
+    const data=await api('event',{act:'pushKey'});
+    if(epoch!==callsEpoch)return;
+    pushKey=Uint8Array.from(atob(data.key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+    $('notifyCalls').hidden=false;
+    $('notifyCalls').textContent=data.on&&Notification.permission==='granted'?'Отключить push':'Включить push';
+    $('notifyCalls').dataset.on=String(data.on&&Notification.permission==='granted');
+  }catch{$('pushNote').textContent='Push недоступны. Остаётся Telegram.'}
+}
+$('notifyCalls').onclick=async()=>{
+  const epoch=callsEpoch, button=$('notifyCalls');
+  button.disabled=true;
+  try{
+    const off=button.dataset.on==='true';
+    if(!off&&await Notification.requestPermission()!=='granted')throw Error('denied');
+    const sw=await navigator.serviceWorker.getRegistration('/app');
+    if(!sw||!sw.active||epoch!==callsEpoch)throw Error('unavailable');
+    let sub=await sw.pushManager.getSubscription();
+    if(off){
+      await api('event',{act:'unsubscribe'});
+      if(sub)await sub.unsubscribe();
+    }else{
+      if(sub&&String(new Uint8Array(sub.options.applicationServerKey))!==String(pushKey)){
+        await sub.unsubscribe();sub=null;
+      }
+      sub=sub||await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey});
+      if(epoch!==callsEpoch)return;
+      await api('event',{act:'subscribe',endpoint:sub.endpoint});
+    }
+    $('pushNote').textContent=off?'Push отключены.':'Push разрешены. Для звонков включи входящие.';
+    await loadPush(epoch);
+  }catch{$('pushNote').textContent='Проверь разрешение на уведомления. Telegram работает отдельно.'}
+  finally{button.disabled=false}
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{
+  if(e.data==='incoming')syncCalls();
+});
+function startCalls(){
+  stopCalls();$('calls').hidden=false;loadPush(callsEpoch);
+  for(const p of owned)$('callRoom').add(new Option(p.slice(3),p.slice(3)));
+  $('dial').hidden=!owned.length;
+  syncCalls();
+}
+async function callAction(act,id){
+  const epoch=callsEpoch;
+  try{
+    const r=await api('event',{act,id});
+    if(epoch!==callsEpoch)return;
+    if(act==='accept')location.assign('/r/'+r.slug);
+    else note('');
+  }catch{note('Вызов уже завершён или связь прервалась. Обновляю список.')}
+  syncCalls();
+}
+let listRequest=0;
+async function syncCalls(){
+  clearTimeout(callTimer);
+  const seq=++listRequest, epoch=callsEpoch;
+  if($('calls').hidden||document.hidden)return;
+  let delay=30000;
+  try{
+    const data=await api('event',{act:'list'});
+    if(seq!==listRequest||epoch!==callsEpoch)return;
+    $('enableCalls').textContent=data.enabled?'Сменить адрес':'Включить';
+    $('disableCalls').hidden=!data.enabled;
+    const labels={accept:'Вызов принят',decline:'Отклонён',cancel:'Отменён',failed:'Не доставлен',missed:'Пропущен'};
+    const rows=data.items.map(r=>{
+      const active=r.state==='new'||r.state==='active';
+      if(active&&r.until>data.now)delay=3000;
+      return {...r,state:active?(r.until>data.now?'live':'missed'):r.state};
+    });
+    if(data.enabled)delay=Math.min(delay,5000);
+    const next=JSON.stringify(rows);
+    if(next!==lastCalls){
+      lastCalls=next;$('callList').replaceChildren();
+      for(const r of rows){
+        const open=r.state==='live';
+        const title=open?(r.incoming?'📞 Входящий':'Вызываю…'):labels[r.state];
+        const row=item($('callList'),title+' · '+r.slug);
+        if(open&&r.incoming){
+          action(row,'Принять',()=>callAction('accept',r.id));
+          action(row,'Отклонить',()=>callAction('decline',r.id));
+        }else if(open)action(row,'Отменить вызов',()=>callAction('cancel',r.id));
+        if((open&&!r.incoming)||r.state==='accept')action(row,'Войти',()=>location.assign('/r/'+r.slug));
+      }
+    }
+  }catch(e){
+    if(seq!==listRequest||epoch!==callsEpoch)return;
+    if(e.message==='403'){stopCalls();rooms();return}
+    lastCalls='';$('callList').textContent='Нет связи. Проверяю снова…';delay=6000;
+  }
+  if(seq===listRequest&&epoch===callsEpoch)callTimer=setTimeout(syncCalls,delay);
+}
+for(const act of ['enable','disable'])$(act+'Calls').onclick=async()=>{
+  const epoch=callsEpoch;
+  if(act==='enable'&&!$('disableCalls').hidden&&!confirm('Заменить адрес? Старый перестанет работать.'))return;
+  try{
+    const data=await api('event',{act});
+    if(epoch!==callsEpoch)return;
+    $('callPass').value=data.address;$('passLabel').hidden=!data.address;
+    if(data.address)$('callPass').select();
+    syncCalls();
+  }catch{note('Проверь связь и состояние входящих.')}
+};
+$('callPass').onclick=()=> $('callPass').select();
+$('dial').onsubmit=async e=>{
+  e.preventDefault();
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  try{
+    await api('event',{act:'ring',id,slug:$('callRoom').value,code:$('callTo').value.trim()});
+    note('');$('callTo').value='';
+  }catch(e){note(e.message==='409'?'Проверь адрес и комнату или подожди завершения вызова.':'Связь прервалась. Проверь список вызовов перед повтором.')}
+  syncCalls();
+};
+document.addEventListener('visibilitychange',syncCalls);
+window.addEventListener('online',syncCalls);
+window.addEventListener('pagehide',stopCalls);
 async function rooms(){
+  stopCalls();$('access').hidden=true;
   try{
     const data=await api('rooms');
     numbers=new Map(data.rooms.filter(r=>/^\d{6}$/.test(r.num)).map(r=>['/r/'+r.slug,r.num]));
     owned=data.rooms.map(r=>roomPath('/r/'+r.slug)).filter(Boolean);
+    $('access').hidden=false;
+    $('access').textContent=data.full?'Звонки и личный диалог подключены.':'Только список. Для звонков и лички отключи устройство и введи расширенный код.';
+    if(data.full)startCalls();
     $('logout').hidden=false;$('pair').hidden=true;$('linkDevice').hidden=true;
   }catch(e){
     owned=[];numbers.clear();$('logout').hidden=true;$('pair').hidden=false;$('linkDevice').hidden=false;
