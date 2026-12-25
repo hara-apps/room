@@ -486,6 +486,8 @@
 #voiceBox{max-height:90dvh;overflow:auto}
 #voiceBox a,#voiceBox summary{color:#86e6cd;cursor:pointer}
 #voiceBox summary{padding:10px 0}
+#voiceAnswers{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto;background:#170f27}
+#voiceAnswers p{padding:10px}
 #voiceAskText{resize:vertical;margin-bottom:8px}
 #voiceAsk a{display:inline-block;padding:10px 0}
 #voiceBox::backdrop{background:#0b021ebe}
@@ -520,9 +522,12 @@
 <div id="voiceLog" role="log"></div>
 <form id="voiceForm"><input id="voiceDraft" aria-label="Сообщение" autocomplete="off" maxlength="1000" placeholder="Написать…"><button id="voiceSend">Отправить</button></form>
 <small id="voiceNote" role="status"></small>
-<details id="voiceAsk"><summary>Спросить бота в личке Telegram</summary>
-<small>Только для тебя. Скопируй вопрос, открой личку и вставь его. История звонка не передаётся.</small>
+<details id="voiceAsk"><summary>Личный диалог с ботом</summary>
+<small>Общая память и лимиты с личкой Telegram. Отправляется только текст ниже. Если показываешь экран, сначала останови показ.</small>
+<div id="voiceAnswers" aria-live="polite"></div>
 <textarea id="voiceAskText" rows="3" maxlength="3000" aria-label="Личный вопрос боту" placeholder="Например, помоги составить план встречи…" autocomplete="off"></textarea>
+<button type="button" id="voiceQuestion">Спросить лично</button>
+<a href="/app" target="_blank" rel="noopener noreferrer">Подключить устройство ↗</a>
 <button type="button" id="voiceCopy">Скопировать вопрос</button>
 <a id="voiceBot" target="_blank" rel="noopener noreferrer">Открыть личку ↗</a>
 <small id="voiceAskNote" role="status"></small>
@@ -886,7 +891,7 @@
   }
   if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
-  var VERSION = '08b6564ec4cd';
+  var VERSION = 'ff0ba070506a';
   // ═══ ДОГОВОР, А НЕ ВЕРСИЯ ═══
   // Версия меняется на каждой правке страницы и значит «есть свежее». Договор - это
   // ФОРМАТ провода: форма токена, имена ручек, поля ответа. Он поднимается ТОЛЬКО когда
@@ -2753,7 +2758,21 @@
   //: разговор остановлен. Нам нужна не панель плеера, а факт «здесь идёт звук».
   var MS_ON = false;
 
+  // The same handlers as the room controls. Never unmute on resume or reconnect.
+  function mediaControls(on) {
+    var ms;
+    try { ms = navigator.mediaSession; } catch (_) { return; }
+    if (!ms) return;
+    try { ms.setActionHandler('hangup', on ? function () {
+      if (!LEFT && room) $('out').click();
+    } : null); } catch (_) {}
+    try { ms.setActionHandler('togglemicrophone', on ? function () {
+      if (!LEFT && connected && room && !PUB_BUSY) $('mic').click();
+    } : null); } catch (_) {}
+    try { ms.setMicrophoneActive(!!(on && micOn)); } catch (_) {}
+  }
   function mediaSay(on) {
+    mediaControls(on);
     try {
       var ms = navigator.mediaSession;
       if (!ms) return false;
@@ -4320,6 +4339,7 @@
   function micPaint() {
     var b = document.getElementById('mic');
     if (!b) return;
+    if (MS_ON) try { navigator.mediaSession.setMicrophoneActive(!!micOn); } catch (_) {}
     b.className = micOn ? 'on' : 'off';
     barLabel(b, micOn ? '🎙' : '🔇', 'Микрофон');
   }
@@ -8243,6 +8263,11 @@
     }, 900);
   }
   window.addEventListener('online', networkReturned);
+  document.addEventListener('resume', function () {
+    if (!room || LEFT || !MS_ON) return;
+    mediaControls(true);
+    networkReturned();
+  });
   if (navigator.connection && navigator.connection.addEventListener)
     navigator.connection.addEventListener('change', networkReturned);
 
@@ -14662,6 +14687,69 @@ registerProcessor('rnn-denoise', RnnProc);
     var directBot = 'harecrypta_digest_bot'.replace(/^@/, '');
     if (!/^[a-zA-Z0-9_]{5,32}$/.test(directBot)) directBot = 'harecrypta_digest_bot';
     $('voiceBot').href = botUrl(directBot);
+    // No RTC messages, no URL parameters and no history export. Poll only the
+    // originating HttpOnly session. A lost POST response never resubmits a turn.
+    var askId = '', askTimer, askSeq = 0, privatePrompt = '', askUntil = 0;
+    function askEnd(note) {
+      clearTimeout(askTimer); askSeq++; askId = privatePrompt = '';
+      $('voiceQuestion').disabled = false;
+      $('voiceAskNote').textContent = note;
+    }
+    async function privateRequest(data) {
+      var res = await fetch('/app/event', {method:'POST', cache:'no-store', redirect:'error',
+        headers:{'Content-Type':'application/json','X-Harma-Voice':'1'},body:JSON.stringify(data)});
+      if (!res.ok) throw Error(String(res.status));
+      return res.json();
+    }
+    function askLine(who,text) {
+      var log = $('voiceAnswers'), line = document.createElement('p');
+      line.textContent = who + ' · ' + text;
+      log.append(line);
+      while (log.childElementCount > 10) log.firstChild.remove();
+      log.scrollTop = log.scrollHeight;
+    }
+    async function askResult() {
+      clearTimeout(askTimer);
+      if (!askId || document.hidden) return;
+      var seq = ++askSeq;
+      if (Date.now() >= askUntil) return askEnd('Время ожидания истекло. Проверь личку перед повтором.');
+      try {
+        var res = await privateRequest({act:'result',id:askId});
+        if (seq !== askSeq) return;
+        if (res.state === 'done') {
+          askLine('Ты',privatePrompt); askLine('Бот',res.text);
+          if ($('voiceAskText').value.trim() === privatePrompt) $('voiceAskText').value = '';
+          return askEnd('Ответ виден только тебе.');
+        }
+        $('voiceAskNote').textContent = 'Бот отвечает…';
+      } catch (e) {
+        if (seq !== askSeq) return;
+        if (e.message === '403') return askEnd('Вопрос недоступен. Проверь подключение и личку.');
+        $('voiceAskNote').textContent = 'Восстанавливаю связь. Вопрос заново не отправляю.';
+      }
+      askTimer = setTimeout(askResult,2500);
+    }
+    document.addEventListener('visibilitychange', askResult);
+    window.addEventListener('online', askResult);
+    $('voiceQuestion').onclick = async function () {
+      var text = $('voiceAskText').value.trim(), epoch = chatEpoch;
+      if (askId || !text || LEFT || !connected) return;
+      if (room.localParticipant.isScreenShareEnabled) {
+        $('voiceAskNote').textContent = 'Сначала останови показ экрана, чтобы не показать личный ответ.';
+        return;
+      }
+      askId = Array.from(crypto.getRandomValues(new Uint8Array(16)),function(b){return b.toString(16).padStart(2,'0')}).join('');
+      privatePrompt = text; askUntil = Date.now()+300000;
+      $('voiceQuestion').disabled = true;
+      $('voiceAskNote').textContent = 'Отправляю в личный диалог…';
+      try { await privateRequest({act:'ask',id:askId,text:text}); }
+      catch (e) {
+        if (epoch !== chatEpoch) return;
+        if (e.message === '403') return askEnd('Подключи звонки и личку в «Войсах» на этом устройстве.');
+        if (e.message === '409') return askEnd('Предыдущий запрос ещё обрабатывается. Подожди немного.');
+      }
+      if (epoch === chatEpoch) askResult();
+    };
     $('voiceCopy').onclick = async function () {
       var field = $('voiceAskText'), text = field.value.trim(), epoch = chatEpoch;
       if (!text) { field.focus(); return; }
@@ -14728,6 +14816,16 @@ registerProcessor('rnn-denoise', RnnProc);
         var line = document.createElement('p'), b = document.createElement('strong');
         b.textContent = row.name + ' ';
         line.append(b, document.createTextNode(row.text));
+        var quote = document.createElement('button');
+        quote.type = 'button'; quote.textContent = 'В черновик';
+        quote.onclick = function () {
+          var field = $('voiceAskText'), next = (field.value ? field.value+'\n' : '')+'«'+row.text+'»';
+          $('voiceAsk').open = true;
+          if (next.length>3000) { $('voiceAskNote').textContent = 'Сократи черновик до 3000 знаков.'; return; }
+          field.value = next; field.focus();
+          $('voiceAskNote').textContent = 'Это черновик. Удали личные данные и проверь цитату перед отправкой.';
+        };
+        line.append(' ',quote);
         log.append(line);
       });
       log.scrollTop = log.scrollHeight;
@@ -14743,6 +14841,7 @@ registerProcessor('rnn-denoise', RnnProc);
       alerts = false; clearAlert();
       alertButton.textContent = 'Уведомить о входе в фоне';
       $('voiceAskText').value = $('voiceAskNote').textContent = '';
+      askEnd(''); $('voiceAnswers').replaceChildren();
       $('voiceAsk').open = false;
       hideChat();
       draft.value = recipient = $('voiceNote').textContent = '';
@@ -15530,3 +15629,5 @@ registerProcessor('rnn-denoise', RnnProc);
 </script>
 </body>
 </html>
+
+<!-- voice-ai:8e7a0235edfc0b10 -->
