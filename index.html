@@ -455,15 +455,61 @@
 <p id="tmrbar" class="tmr" style="display:none"></p>
 <div class="card" id="people"></div>
 <style>
+#lobby[hidden],#callCheck[hidden],#callPanel:not([open]),#preview [hidden]{display:none}
+#lobby,#callPanel{font-size:15px;line-height:1.45;text-align:left}
+#lobby .quietEntry,#preview summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}
+#lobby input{width:20px;height:20px;accent-color:var(--acc)}
+#preview summary,#callPanel strong{color:var(--cat-2)}
+#preview summary::before{content:'+'}#preview[open] summary::before{content:'−'}
+#preview small,#callPanel small{color:var(--mut);display:block;font-size:14px;line-height:1.45;margin:8px 0}
+#preview meter,#tryView{width:100%;margin-top:8px;max-height:24vh;border-radius:12px}
+#tryView{background:var(--bg);object-fit:contain}
+.callRow,#callPanel header{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#callPanel{box-sizing:border-box;width:min(94vw,440px);max-height:86vh;max-height:86dvh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:20px;background:var(--grad-a);color:var(--fg);padding:16px}
+#callPanel::backdrop{background:var(--veil)}
+#callPanel.inline{position:fixed;inset:5% auto auto 50%;transform:translateX(-50%);z-index:2100;box-shadow:0 0 0 110vmax var(--veil)}
+#callPanel button,#preview button,#callPanel select,#callCheck{font:inherit;background:var(--soft);color:var(--fg);min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+#callPanel button,#preview button{width:100%}
+#callPanel #closeCheck{width:44px;flex:0 0 44px}
+#callPanel select{display:block;width:100%;margin:4px 0 10px;font-size:16px;background:var(--bg)}
+#callPanel hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+#callPanel #copyFlow,#preview button.on,#lobby:not([hidden]) + #askrow #askok{background:var(--acc);color:var(--ink-on-acc)}
+#callPanel :disabled{opacity:.68}
+#callFlow div{overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:6px 0}
+#ask1 #askin{font-size:16px}
+#ask1 #askrow button{min-height:44px;flex:1}
 #voiceBox{width:min(92vw,450px);border:1px solid #726198;color:#f6f1ff;background:#211635;border-radius:20px;padding:18px;box-sizing:border-box}
 #voiceBox:not([open]){display:none}
 #voiceBox.inline{display:block;position:fixed;inset:5% auto auto 50%;transform:translateX(-50%);z-index:2000;box-shadow:0 0 0 110vmax #0b021ebe}
+#voiceBox{max-height:90dvh;overflow:auto}
+#voiceBox a,#voiceBox summary{color:#86e6cd;cursor:pointer}
+#voiceBox summary{padding:10px 0}
+#voiceAskText{resize:vertical;margin-bottom:8px}
+#voiceAsk a{display:inline-block;padding:10px 0}
 #voiceBox::backdrop{background:#0b021ebe}
-#voiceBox select,#voiceBox input{background:#382952;color:white;padding:13px;border-radius:12px;border:0;min-width:0;font:inherit;width:100%;box-sizing:border-box}
+#voiceBox select,#voiceBox input,#voiceAskText{background:#382952;color:white;padding:13px;border-radius:12px;border:0;min-width:0;font:inherit;width:100%;box-sizing:border-box}
 #voiceBox header,#voiceForm{display:flex;gap:8px}#voiceLog{height:min(38vh,340px);overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
 #voiceLog strong{color:#86e6cd}#voiceBox small{display:block;color:#cebfed;margin:10px 0}
 #voiceOpen[hidden],#voiceLinks[hidden]{display:none}
 </style>
+<button type="button" id="callCheck" hidden>Звук и видео</button>
+<dialog id="callPanel" aria-labelledby="checkCaption">
+  <header><strong id="checkCaption">Звук и видео</strong><button id="closeCheck" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="routes">
+    <label>Микрофон<select id="audioinput"></select></label>
+    <label>Камера<select id="videoinput"></select></label>
+    <label>Выход звука<select id="audiooutput"></select></label>
+  </div>
+  <small id="routeHint" role="status"></small>
+  <button id="wakeCall" type="button">Вернуть звук</button>
+  <hr>
+  <strong>Проверка связи</strong>
+  <small>Поговорите по очереди. Обновляем счётчики примерно раз в 10 секунд. Первый замер занимает до 20 секунд. Передача до сервера не доказывает, что тебя слышат.</small>
+  <div id="callFlow"></div>
+  <small id="flowHint" role="status"></small>
+  <button id="copyFlow" type="button" disabled>Скопировать отчёт без имён</button>
+  <small id="copyHint" role="status"></small>
+</dialog>
 <button id="voiceOpen" hidden>Чат</button>
 <span id="voiceLinks" hidden><button id="voiceShare">Пригласить</button> <a href="/app" target="_blank" rel="noopener">Мои Войсы</a></span>
 <dialog id="voiceBox" aria-label="Чат звонка">
@@ -472,6 +518,14 @@
 <div id="voiceLog" role="log"></div>
 <form id="voiceForm"><input id="voiceDraft" aria-label="Сообщение" autocomplete="off" maxlength="1000" placeholder="Написать…"><button id="voiceSend">Отправить</button></form>
 <small id="voiceNote" role="status"></small>
+<details id="voiceAsk"><summary>Спросить бота в личке Telegram</summary>
+<small>Только для тебя. Скопируй вопрос, открой личку и вставь его. История звонка не передаётся.</small>
+<textarea id="voiceAskText" rows="3" maxlength="3000" aria-label="Личный вопрос боту" placeholder="Например, помоги составить план встречи…" autocomplete="off"></textarea>
+<button type="button" id="voiceCopy">Скопировать вопрос</button>
+<a id="voiceBot" target="_blank" rel="noopener noreferrer">Открыть личку ↗</a>
+<small id="voiceAskNote" role="status"></small>
+</details>
+<button type="button" id="voiceAlert" hidden>Уведомить о входе в фоне</button>
 </dialog>
 <div id="screens"></div>
 <p id="state"></p>
@@ -488,6 +542,11 @@
 <div class="card" id="crypto" style="display:none">
   <div id="chartbox"><canvas id="draw"></canvas></div>
   <p class="me" id="chartwho"></p>
+  <details id="tvlLocal" hidden>
+    <summary style="cursor:pointer;padding:12px 0">График пуст? Загрузить TVL для себя</summary>
+    <small>До 90 дней из API DefiLlama. Загрузка может занять несколько МБ. Общий график и доска останутся на месте.</small>
+    <div id="tvlBody" role="status" style="overflow-wrap:anywhere;padding:10px 0"></div>
+  </details>
   <!-- ЧТО ПОКАЗАНО КОМНАТЕ. Ряд стоит НАД пресетами пар: сперва «что смотрим», потом
        «что именно» - иначе кнопки пар читаются как относящиеся к любому виджету. -->
   <div id="wgts"></div>
@@ -525,11 +584,27 @@
 <div class="card" id="ask1" style="display:none">
   <p id="asktitle"></p>
   <input id="askin" class="tin" type="text" maxlength="200" autocomplete="off">
+  <div id="lobby" hidden>
+    <label class="quietEntry"><input type="checkbox" id="listenOnly"> Войти с выключенным микрофоном</label>
+    <details id="preview">
+      <summary>Проверить микрофон и камеру</summary>
+      <small>Пробу видишь только ты. Записи нет. Через минуту проверка остановится.</small>
+      <div class="callRow">
+        <button id="tryMic" type="button">Микрофон</button>
+        <button id="tryCam" type="button">Камера</button>
+      </div>
+      <meter id="micMeter" aria-label="Уровень микрофона" min="0" max="1" value="0" hidden></meter>
+      <video id="tryView" autoplay muted playsinline hidden></video>
+      <small id="tryNote" role="status"></small>
+    </details>
+  </div>
   <div id="askrow">
     <button id="askok" class="pre">Готово</button>
     <button id="askno" class="pre">Отмена</button>
   </div>
 </div>
+
+<button id="retryLobby" class="wide" type="button" style="display:none">Вернуться ко входу</button>
 
 <div class="card" id="poll" style="display:none">
   <p id="pollq"></p>
@@ -808,7 +883,7 @@
   }
   if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
-  var VERSION = '03aa1bd0c70e';
+  var VERSION = '6e84b141cd1f';
   // ═══ ДОГОВОР, А НЕ ВЕРСИЯ ═══
   // Версия меняется на каждой правке страницы и значит «есть свежее». Договор - это
   // ФОРМАТ провода: форма токена, имена ручек, поля ответа. Он поднимается ТОЛЬКО когда
@@ -911,14 +986,89 @@
   // два виджета из трёх молча не открывались НИКОГДА (живой отказ Ren 31.08).
   // Здесь окно НАШЕ, и оно ведёт себя одинаково на всех клиентах. Возврат `null` значит
   // «человек отказался» - и ЭТО ТЕПЕРЬ ПРАВДА, а не следствие отсутствующего API.
+  // Only for the guest name step. Never capture anything for a PIN or when
+  // someone merely opens an invitation. Ignore late browser permission grants.
+  var silentEntry = false;
+  function lobbyPreview() {
+    var devices = navigator.mediaDevices, session = null;
+    var panel = $('preview'), note = $('tryNote'), video = $('tryView'), meter = $('micMeter');
+    function stop() {
+      var old = session;
+      session = null;
+      if (old) {
+        clearTimeout(old.timeout);
+        clearInterval(old.sample);
+        if (old.stream) old.stream.getTracks().forEach(function (t) { t.stop(); });
+        if (old.ctx) old.ctx.close().catch(function () {});
+      }
+      video.srcObject = null; video.hidden = true;
+      meter.hidden = true; meter.value = 0;
+      $('tryMic').textContent = 'Микрофон'; $('tryCam').textContent = 'Камера';
+      $('tryMic').classList.remove('on'); $('tryCam').classList.remove('on');
+      note.textContent = '';
+    }
+    async function probe(kind, button) {
+      var toggle = session && session.kind === kind;
+      stop();
+      if (toggle || !panel.open || document.hidden) return;
+      var mic = kind === 'audio';
+      var cur = session = {kind:kind};
+      button.classList.add('on');
+      button.textContent = 'Остановить';
+      note.textContent = 'Жду разрешения браузера…';
+      cur.timeout = setTimeout(function () { if (session === cur) stop(); }, 60000);
+      try {
+        if (mic) {
+          var PreviewContext = window.AudioContext || window.webkitAudioContext;
+          cur.ctx = new PreviewContext();
+          cur.ctx.resume().catch(function () {});
+        }
+        var stream = await devices.getUserMedia(mic ? {audio:true} : {video:{facingMode:'user'}});
+        if (session !== cur) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+        cur.stream = stream;
+        stream.getTracks().forEach(function (t) {
+          t.onended = function () { if (session === cur) { stop(); note.textContent = 'Устройство отключилось.'; } };
+        });
+        if (mic) {
+          var analyser = cur.ctx.createAnalyser();
+          cur.src = cur.ctx.createMediaStreamSource(stream);
+          cur.src.connect(analyser);
+          var buf = new Float32Array(analyser.fftSize);
+          note.textContent = 'Скажи пару слов. Полоска должна двигаться.';
+          meter.hidden = false;
+          cur.sample = setInterval(function () {
+            analyser.getFloatTimeDomainData(buf);
+            var peak = 0;
+            for (var i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i]));
+            meter.value = Math.min(1, Math.sqrt(peak * 3));
+          }, 80);
+        } else {
+          video.srcObject = stream; video.hidden = false;
+          await video.play();
+          if (session === cur) note.textContent = 'В комнату войдёшь без видео.';
+        }
+      } catch (e) {
+        if (session !== cur) return;
+        stop();
+        note.textContent = (mic ? 'Микрофон недоступен.' : 'Камера недоступна.') + ' Проверь разрешения браузера. Войти можно и без них.';
+      }
+    }
+    panel.ontoggle = function () { if (!panel.open) stop(); };
+    $('tryMic').onclick = function () { probe('audio', this); };
+    $('tryCam').onclick = function () { probe('video', this); };
+    return function () { panel.open = false; stop(); };
+  }
+  var closePreview = lobbyPreview();
   var _askDone = null;
-  function askText(title, hint, val) {
+  function askText(title, hint, val, joining) {
     // Второй спрос поверх первого - это потерянный ответ. Закрываем прежний отказом.
     if (_askDone) { try { _askDone(null); } catch (e) {} _askDone = null; }
     var box = document.getElementById('ask1');
     var inp = document.getElementById('askin');
     if (!box || !inp) return Promise.resolve(null);
     document.getElementById('asktitle').textContent = title || '';
+    $('lobby').hidden = !joining;
+    $('askok').textContent = joining ? 'Войти' : 'Готово';
     inp.placeholder = hint || '';
     inp.value = val || '';
     box.style.display = '';
@@ -926,6 +1076,12 @@
     return new Promise(function (done) {
       _askDone = function (v) {
         _askDone = null;
+        if (joining) {
+          closePreview();
+          silentEntry = $('listenOnly').checked;
+          $('lobby').hidden = true;
+          $('askok').textContent = 'Готово';
+        }
         box.style.display = 'none';
         done(v);
       };
@@ -2636,6 +2792,7 @@
   try {
       document.addEventListener('visibilitychange', function () {
           if (document.hidden) {
+              closePreview();
               //: УХОДЯ В ФОН, НЕ ДЕРЖИМ НИЧЕГО ЛИШНЕГО: замок система снимет сама, а наш
               //: объект остался бы ссылкой на снятый.
               WAKE = null;
@@ -3577,6 +3734,7 @@
     { id: 'kid', name: 'детский', st: 6 },
     { id: 'squeak', name: 'писклявый', st: 9 },
   ];
+  var resetMicEffects = null;
   var voiceIdx = 0;
   function voiceRatio() {
     var st = (VOICE_STEPS[voiceIdx] || VOICE_STEPS[0]).st;
@@ -5087,7 +5245,24 @@
       return { bad: bad, why: why, dry: dry, quiet: quiet, advice: advice, worst: worst };
   }
 
-  async function rxOnce() {
+  // Keep only counters from the existing RTC samples. The panel must not
+  // issue more getStats calls or perturb the loss and bitrate windows.
+  var flowStats = new WeakMap();
+  function rememberFlow(track, st, packets) {
+      if (!track || !Number.isFinite(packets)) return;
+      var prev = flowStats.get(track);
+      var cur = {at:Date.now(), ssrc:st.ssrc, packets:packets, energy:st.totalAudioEnergy,
+                 lost:st.packetsLost};
+      flowStats.set(track, cur);
+      if (!prev || prev.ssrc !== cur.ssrc || packets < prev.packets) return;
+      cur.ms = cur.at - prev.at;
+      if (cur.ms < 500 || cur.ms > STAT_EVERY * 1.6) return;
+      cur.delta = packets - prev.packets;
+      cur.sound = cur.energy - prev.energy;
+      cur.loss = cur.lost - prev.lost;
+  }
+
+  async function rxOnce(onFlow) {
       //: -> {bad, why, quiet, rows, peers}. Мерит ВХОДЯЩИЕ дорожки: что дошло ДО МЕНЯ.
       //: `rows` - готовые строки админской карточки («от кого именно приходит плохо»),
       //: и считаются они ТЕМ ЖЕ проходом: второй обход тех же дорожек отвечал бы на тот
@@ -5135,6 +5310,7 @@
                       return;
                   }
                   if (st.type !== 'inbound-rtp') return;
+                  if (isAudio && onFlow) onFlow(t, st, st.packetsReceived);
                   cur = {
                       lost: Number(st.packetsLost || 0),
                       recv: Number(st.packetsReceived || 0),
@@ -5437,7 +5613,7 @@
       return out;
   }
 
-  async function txBitrate() {
+  async function txBitrate(onFlow) {
       //: -> {moved: сколько дорожек тронули, loss: последняя доля потерь, why: строка}
       //: Зовётся из того же тика, что замер приёма: вопрос один («сеть плохая»), и
       //: второй период сделал бы решения о звуке несинхронными без единой причины.
@@ -5466,6 +5642,7 @@
                   lost = Number(st.packetsLost || 0);
               } else if (st.type === 'outbound-rtp' && String(st.kind) === 'audio') {
                   sent = Number(st.packetsSent || 0);
+                  if (onFlow) onFlow(pub.track, st, st.packetsSent);
               }
           });
           //: ОТЧЁТА ПРИЁМНИКА МОЖЕТ НЕ БЫТЬ ЕЩЁ ВОВСЕ (первые секунды, пока не пришёл
@@ -5700,7 +5877,7 @@
       //: ГОВОРИМ ЧЕЛОВЕКУ ПРО ЕГО СОБСТВЕННЫЙ ПРИЁМ, а не молчим при зелёных цифрах.
       //: -> результат замера, он же уезжает боту из `statTick`.
       var r = null;
-      try { r = await rxOnce(); } catch (e) { r = null; }
+      try { r = await rxOnce(rememberFlow); } catch (e) { r = null; }
       if (!r) return null;
       //: ═══ АДМИНСКАЯ СТРОКА РИСУЕТСЯ ПЕРВОЙ И БЕЗУСЛОВНО ═══
       //: Она отвечает на ДРУГОЙ вопрос («от кого именно приходит плохо»), и ветки моего
@@ -5715,7 +5892,7 @@
       //: (признак берётся у `remote-inbound-rtp` нашего же отправителя), но ветки ниже
       //: кончаются возвратом, и после них подстройка не случилась бы ровно в состоянии
       //: «я никого не слышу» - то есть у человека с самой плохой связью.
-      try { await txBitrate(); } catch (e) { console.warn('[tx] битрейт:', e); }
+      try { await txBitrate(rememberFlow); } catch (e) { console.warn('[tx] битрейт:', e); }
       var cq = $('connq');
       if (cq) {
           //: МОЛЧАНИЕ КЛИЕНТА НАЗЫВАЕТСЯ ОДИН РАЗ, А НЕ КАЖДЫЕ ДЕСЯТЬ СЕКУНД.
@@ -7581,7 +7758,7 @@
   //: что не connected». Неизвестное состояние - не наше дело: у настоящего обрыва есть
   //: свой обработчик `RoomEvent.Disconnected`, и он сработает сам.
   function needRejoin() {
-    if (!room || LEFT) return false;
+    if (!room || LEFT || REJOIN.blocked) return false;
     return String(room.state || '') === 'disconnected';
   }
 
@@ -8039,6 +8216,20 @@
     return Object.keys(live).length;
   }
 
+  // Only react to a confirmed return. The SDK owns live ICE restarts.
+  var networkWake = 0;
+  function networkReturned() {
+    clearTimeout(networkWake);
+    networkWake = setTimeout(function () {
+      if (!room || LEFT || document.hidden || navigator.onLine === false) return;
+      if (needRejoin()) rejoinRoom('сеть вернулась');
+      else if (String(room.state) === 'connected') wakeAudio('сеть сменилась');
+    }, 900);
+  }
+  window.addEventListener('online', networkReturned);
+  if (navigator.connection && navigator.connection.addEventListener)
+    navigator.connection.addEventListener('change', networkReturned);
+
   async function roomConnect(url, token, why) {
     var other = holdOther();
     holdClaim();
@@ -8077,6 +8268,7 @@
     //: истины о «вошёл ли я» - это закон №40 в чистом виде, и расходились они ровно на
     //: такой строке.
     connected = true;
+    $('callCheck').hidden = false;
     $('voiceOpen').hidden = false;
     if (PERM) {
       var safePath = '/r/' + ROOM;
@@ -8135,6 +8327,7 @@
   //: `await` тут невозможен по построению - документ уже уходит; `disconnect()` успевает
   //: отправить прощание по живому сокету, и это лучшее, что доступно странице.
   window.addEventListener('pagehide', function (e) {
+    closePreview();
     if (e && e.persisted) return;
     holdRelease();
     if (!room || LEFT) return;
@@ -8219,8 +8412,10 @@
       var pnm = PERM_NAME || q.get('name') || '';
       if (!pnm && !again) {
         stage(BOOT_ASKING);
-        pnm = ((await askText('Как тебя звать в комнате?', 'имя видят соседи',
-                              nameRemembered())) || '').slice(0, 40);
+        pnm = await askText('Как тебя звать в комнате?', 'имя видят соседи',
+                            nameRemembered(), true);
+        if (pnm === null) return {cancelled:true};
+        pnm = pnm.slice(0, 40);
         stage('запрос токена');
         nameRemember(pnm);
       }
@@ -8258,8 +8453,9 @@
       var nm = WEB_NAME || q.get('name') || '';
       if (!nm && !again) {
         stage(BOOT_ASKING);
-        nm = ((await askText('Как тебя звать в комнате?', 'имя видят соседи')) || '')
-               .slice(0, 40);
+        nm = await askText('Как тебя звать в комнате?', 'имя видят соседи', '', true);
+        if (nm === null) return {cancelled:true};
+        nm = nm.slice(0, 40);
         stage('запрос токена');
       }
       WEB_NAME = nm;
@@ -8296,7 +8492,9 @@
   async function rejoinRoom(why) {
     if (!room) return false;
     if (String(room.state || '') === 'connected') return true;
-    if (REJOIN.busy) return false;
+    if (REJOIN.busy || LEFT) return false;
+    if (why === 'по кнопке') REJOIN.blocked = false;
+    if (REJOIN.blocked) return false;
     if (Date.now() - REJOIN.at < REJOIN_GAP_MS) return false;
     if (REJOIN.n >= REJOIN_MAX) {
       say('Связь не возвращается (' + why + '). Нажми «Переподключиться» - или открой '
@@ -8309,6 +8507,7 @@
     try {
       say('Связь пропала (' + why + '), возвращаюсь…');
       var t = await getToken(true);
+      if (LEFT || REJOIN.blocked || String(room.state) !== 'disconnected') return false;
       if (!t.j || !t.j.token) {
         say('Вернуться не вышло: ' + (tokenWhy(t.r, t.j) || 'сервер не отдал токен')
             + ' Нажми «Переподключиться».', true);
@@ -8319,17 +8518,22 @@
       //: `connect` на нём отвечает не отказом, а зависанием - тем самым, из-за которого
       //: страницу и перезагружали.
       try { await room.disconnect(); } catch (e) {}
+      if (LEFT || REJOIN.blocked) return false;
       await roomConnect(t.j.url, t.j.token, 'наш возврат: ' + why);
+      if (LEFT || REJOIN.blocked) { await room.disconnect(); return false; }
       //: `connected` ставит сама `roomConnect` - одна дверь на оба входа (см. там же).
       //: МИКРОФОН ВОЗВРАЩАЕМ В ТО СОСТОЯНИЕ, В КАКОМ ОН БЫЛ. У нового подключения новый
       //: локальный участник, и дорожки надо публиковать заново; разрешение при этом не
       //: спрашивается - документ тот же.
-      if (_mic) { try { await micSet(true); } catch (e) {} }
+      var keepMuted = !!voiceIdx;
+      if (_mic && micOn && !keepMuted) { try { await micSet(true); } catch (e) {} }
+      if (resetMicEffects) resetMicEffects();
       //: НЕ `REJOIN.n = 0` - СЧЁТЧИК ОБНУЛЯЕТ ПРОЖИТОЕ ВРЕМЯ, А НЕ ФАКТ ВХОДА. Разбор
       //: логов 14.09: выкидывание дублем приходит ПОСЛЕ удачного `connect`, поэтому
       //: обнуление здесь делало потолок слепым к петле «вошёл -> выбило -> вошёл».
       rejoinSettled(true);
-      say('');
+      if (keepMuted) say('После обрыва эффект голоса сброшен. Микрофон выключен.', true);
+      else if (!_mic || micOn) say('');
       try { diag('вернулся в комнату (' + why + ')', 'сон'); } catch (e) {}
       return true;
     } catch (e) {
@@ -8369,6 +8573,10 @@
     _rejoinBtn.textContent = '🔌 Переподключиться';
     _rejoinBtn.onclick = async function () {
       _rejoinBtn.disabled = true;
+      if (room && String(room.state) === 'connected' && !LEFT && micOn && !voiceIdx) {
+        await rejoinNow(false, 'ручной возврат передачи звука');
+        return;
+      }
       REJOIN.n = 0; REJOIN.at = 0;      // тап человека обнуляет наш потолок попыток
       //: ═══ ТАП ОТМЕНЯЕТ НАШ СОБСТВЕННЫЙ УХОД, ИНАЧЕ КНОПКА ВРЁТ ПОДПИСЬЮ ═══
       //: `LEFT` означает «человек здесь больше не участвует», и после уступки комнаты он
@@ -8555,6 +8763,20 @@
     try {
       //: ТОКЕН БЕРЁТ ОБЩАЯ ДВЕРЬ - ТА ЖЕ, ЧТО У ВОЗВРАТА В КОМНАТУ (см. `getToken`).
       _t = await getToken(false);
+      if (_t.cancelled) {
+        stage('вход отменён');
+        sub('Вход отменён');
+        // Retry through the normal entry checks, including the other-tab guard.
+        FORCE_JOIN = false;
+        var retry = $('retryLobby');
+        retry.style.display = '';
+        retry.onclick = function () {
+          retry.style.display = 'none';
+          retry.onclick = null;
+          return go();
+        };
+        return;
+      }
       r = _t.r;
     } catch (e) {
       sub('Сервер не ответил');
@@ -8899,6 +9121,9 @@
       //: ТАЙМЕР «СОЕДИНЕНИЕ ПРОСТОЯЛО» ГАСИМ ПЕРВЫМ ДЕЛОМ: соединение уже разорвано, и
       //: досчитавший таймер обнулил бы потолок попыток задним числом.
       rejoinSettled(false);
+      // Сетевые события не снимают запрет после исключения из комнаты.
+      // У следующего самостоятельного разрыва уже своя причина.
+      REJOIN.blocked = GHOST.fired || !mayRejoin(reason);
       //: ═══ МЫ СНЯЛИ СЕССИЮ САМИ - ВОЗВРАЩАТЬСЯ АВТОМАТОМ НЕКУДА ═══════════════════
       //: Сторож призрака отключает комнату НАШИМ `disconnect()`, а тот приходит сюда
       //: причиной CLIENT_INITIATED. В `mayRejoin` этой причины нет, значит без этой
@@ -8961,64 +9186,72 @@
     });
     room.on(LK.RoomEvent.Reconnected, function () {
       diagJoin('SDK вернул ту же сессию');
+      if (!LEFT) wakeAudio('связь восстановлена');
       say('');
     });
 
+    wireCallPanel();
     stage('подключение к комнате');
     try {
       await roomConnect(j.url, j.token, docWhy());
       // ФЛАГИ ПЕРЕДАЮТСЯ ЯВНО, А НЕ ТОЛЬКО ЧЕРЕЗ УМОЛЧАНИЯ КОМНАТЫ. Умолчания SDK
       // мержит со своими, и «мы же попросили в конструкторе» - это рассуждение, а не
       // гарантия: у аргумента приоритет выше, и он снимает вопрос целиком.
-      stage('включение микрофона');
-      // ═══ ПОСЛЕ RELOAD В WEBVIEW `getUserMedia` МОЖЕТ НЕ ВЕРНУТЬСЯ ВОВСЕ ═══
-      // Факт, а не догадка: сторож загрузки назвал СТАДИЮ - «включение микрофона», при
-      // том что соединение уже `connected`, а подпись Telegram на месте (живой прогон
-      // 29.08, «Перезагрузить» в меню Telegram). У этого вызова нет своего потолка, и
-      // страница оставалась на «Подключаюсь…» НАВСЕГДА.
-      // ВХОД БЕЗ МИКРОФОНА ЛУЧШЕ, ЧЕМ НЕ ВХОД: человек попадает в комнату, слышит всех, и
-      // ему СКАЗАНО, чем это лечится. Микрофон не отменён - его включает та же кнопка,
-      // что и всегда, и включение идёт уже по жесту человека (а жест как раз и есть то,
-      // чего вебвью ждал). Молча войти немым нельзя: он будет говорить в пустоту.
-      // ═══ ЭТА ПУБЛИКАЦИЯ ЗАНИМАЕТ ОЧЕРЕДЬ, ДАЖЕ КОГДА МЫ ПЕРЕСТАЛИ ЕЁ ЖДАТЬ ═══
-      // ЖИВОЙ ОТКАЗ Ren 31.08: показ экрана не работает при ПЕРВОМ заходе, без всякой
-      // камеры, и заводится после перезахода. Камера действительно ни при чём - дело в
-      // МИКРОФОНЕ, который включается здесь автоматически.
-      // МЕХАНИЗМ: у livekit-client публикация сериализуется НА УЧАСТНИКА
-      // (`setTrackEnabled` первым делом ждёт `republishPromise`), а `Promise.race` ниже
-      // отменяет только НАШЕ ОЖИДАНИЕ - сама операция внутри SDK продолжается. На первом
-      // заходе она долгая (запрос разрешения у человека) или висит вовсе; на втором
-      // разрешение уже выдано, микрофон встаёт мгновенно, очередь пуста - и показ
-      // работает. Это тот же класс, что мы уже дважды чинили у показа экрана.
-      // `PUB_BUSY` ДО ЭТОЙ ПРАВКИ ЕГО НЕ ВИДЕЛ: он ставился ТОЛЬКО в обработчике кнопки
-      // нижней полосы, то есть охранял наши собственные тапы и не знал про автозапуск.
-      // Человек получал ТИШИНУ вместо честного «дождись микрофона».
-      PUB_BUSY = 'Микрофон';
-      var _micPub = room.localParticipant.setMicrophoneEnabled(true, AUDIO_WANT);
-      // СНИМАЕМ ПРИЗНАК ПО ФАКТУ, А НЕ ПО ТАЙМЕРУ: операция могла доехать и через минуту,
-      // и до этого момента очередь публикаций правда занята.
-      _micPub.then(function () {
-        if (PUB_BUSY === 'Микрофон') PUB_BUSY = '';
-        micOn = true; micPaint();
-        say('');
-      }, function () {
-        if (PUB_BUSY === 'Микрофон') PUB_BUSY = '';
-      });
-      var micGot = await Promise.race([
-        _micPub.then(function () { return 'ok'; }, function (e) { return e; }),
-        new Promise(function (ok) { setTimeout(function () { ok('slow'); }, MIC_BOOT_MS); })
-      ]);
-      if (micGot !== 'ok') {
+      if (silentEntry) {
         micOn = false;
-        var _mw = (micGot === 'slow')
-          ? ('микрофон не ответил за ' + Math.round(MIC_BOOT_MS / 1000)
-             + ' с - так бывает после перезагрузки страницы в Telegram')
-          : ('микрофон не дали (' + (micGot && micGot.message || micGot) + ')');
-        say('Ты в комнате и всех слышишь, но ' + _mw
-            + '. Нажми «🎙 Микрофон» внизу - включится по твоему касанию.'
-            + (micGot === 'slow'
-               ? ' Пока он не ответит, экран и камера тоже не включатся: клиент делает'
-                 + ' публикации по очереди.' : ''), true);
+        micPaint();
+        say('Микрофон выключен. Нажми на него, когда захочешь говорить.');
+      } else {
+        stage('включение микрофона');
+        // ═══ ПОСЛЕ RELOAD В WEBVIEW `getUserMedia` МОЖЕТ НЕ ВЕРНУТЬСЯ ВОВСЕ ═══
+        // Факт, а не догадка: сторож загрузки назвал СТАДИЮ - «включение микрофона», при
+        // том что соединение уже `connected`, а подпись Telegram на месте (живой прогон
+        // 29.08, «Перезагрузить» в меню Telegram). У этого вызова нет своего потолка, и
+        // страница оставалась на «Подключаюсь…» НАВСЕГДА.
+        // ВХОД БЕЗ МИКРОФОНА ЛУЧШЕ, ЧЕМ НЕ ВХОД: человек попадает в комнату, слышит всех, и
+        // ему СКАЗАНО, чем это лечится. Микрофон не отменён - его включает та же кнопка,
+        // что и всегда, и включение идёт уже по жесту человека (а жест как раз и есть то,
+        // чего вебвью ждал). Молча войти немым нельзя: он будет говорить в пустоту.
+        // ═══ ЭТА ПУБЛИКАЦИЯ ЗАНИМАЕТ ОЧЕРЕДЬ, ДАЖЕ КОГДА МЫ ПЕРЕСТАЛИ ЕЁ ЖДАТЬ ═══
+        // ЖИВОЙ ОТКАЗ Ren 31.08: показ экрана не работает при ПЕРВОМ заходе, без всякой
+        // камеры, и заводится после перезахода. Камера действительно ни при чём - дело в
+        // МИКРОФОНЕ, который включается здесь автоматически.
+        // МЕХАНИЗМ: у livekit-client публикация сериализуется НА УЧАСТНИКА
+        // (`setTrackEnabled` первым делом ждёт `republishPromise`), а `Promise.race` ниже
+        // отменяет только НАШЕ ОЖИДАНИЕ - сама операция внутри SDK продолжается. На первом
+        // заходе она долгая (запрос разрешения у человека) или висит вовсе; на втором
+        // разрешение уже выдано, микрофон встаёт мгновенно, очередь пуста - и показ
+        // работает. Это тот же класс, что мы уже дважды чинили у показа экрана.
+        // `PUB_BUSY` ДО ЭТОЙ ПРАВКИ ЕГО НЕ ВИДЕЛ: он ставился ТОЛЬКО в обработчике кнопки
+        // нижней полосы, то есть охранял наши собственные тапы и не знал про автозапуск.
+        // Человек получал ТИШИНУ вместо честного «дождись микрофона».
+        PUB_BUSY = 'Микрофон';
+        var _micPub = room.localParticipant.setMicrophoneEnabled(true, AUDIO_WANT);
+        // СНИМАЕМ ПРИЗНАК ПО ФАКТУ, А НЕ ПО ТАЙМЕРУ: операция могла доехать и через минуту,
+        // и до этого момента очередь публикаций правда занята.
+        _micPub.then(function () {
+          if (PUB_BUSY === 'Микрофон') PUB_BUSY = '';
+          micOn = true; micPaint();
+          say('');
+        }, function () {
+          if (PUB_BUSY === 'Микрофон') PUB_BUSY = '';
+        });
+        var micGot = await Promise.race([
+          _micPub.then(function () { return 'ok'; }, function (e) { return e; }),
+          new Promise(function (ok) { setTimeout(function () { ok('slow'); }, MIC_BOOT_MS); })
+        ]);
+        if (micGot !== 'ok') {
+          micOn = false;
+          var _mw = (micGot === 'slow')
+            ? ('микрофон не ответил за ' + Math.round(MIC_BOOT_MS / 1000)
+               + ' с - так бывает после перезагрузки страницы в Telegram')
+            : ('микрофон не дали (' + (micGot && micGot.message || micGot) + ')');
+          say('Ты в комнате и всех слышишь, но ' + _mw
+              + '. Нажми «🎙 Микрофон» внизу - включится по твоему касанию.'
+              + (micGot === 'slow'
+                 ? ' Пока он не ответит, экран и камера тоже не включатся: клиент делает'
+                   + ' публикации по очереди.' : ''), true);
+        }
       }
     } catch (e) {
       sub('Не подключился');
@@ -9332,6 +9565,20 @@
     // «СВОЙ ШУМОДАВ»: нестационарный шум в полосе речи встроенное подавление не берёт, а
     // фонящий человек об этом не знает - слышат его соседи. Второй копии замера здесь не
     // держим: две копии одного объяснения расходятся так же, как две копии кода.
+    resetMicEffects = function () {
+      var pub=micPub();
+      if (RNN_PROC && pub && pub.track && pub.track.processor === RNN_PROC) return;
+      if (RNN_PROC && RNN_PROC.stopGuard) RNN_PROC.stopGuard();
+      gainStop(); watchStop();
+      RNN_PROC=null; RNN_ON=false; RNN_MODEL='';
+      if (voiceIdx) {
+        voiceIdx=0; voicePaint();
+        micOn=false; micPaint();
+      }
+      rnnPaint();
+      rnnBooted=false;
+      if (micOn && pub && !pub.isMuted) rnnBoot();
+    };
     var rnnBooted = false;
     function rnnBoot() {
       if (rnnBooted) return;
@@ -9962,11 +10209,86 @@ registerProcessor('rnn-denoise', RnnProc);
     //: спиной.
     //: `plan.glue` едет отдельно от `plan.wasm`: обвязка нужна ТОЛЬКО GTCRN, и грузить её
     //: там, где SIMD нет, значит платить 4 КБ за код, который не запустится физически.
+    // A processor can die while LiveKit continues publishing its silent destination.
+    // Bind recovery to this microphone only. Never unmute or change devices here.
+    function filterGuard(pr, track) {
+      var last = Date.now(), frozen = 0, zeros = 0, busy = false;
+      var since = last;
+      var buf = new Float32Array(1024);
+      function peak(a) {
+        a.getFloatTimeDomainData(buf);
+        var max = 0;
+        for (var i=0;i<buf.length;i++) max=Math.max(max, Math.abs(buf[i]));
+        return max;
+      }
+      function inspect() {
+        var pub = micPub();
+        if (LEFT || RNN_PROC !== pr || !pub || pub.track !== track) {
+          clearInterval(timer); return;
+        }
+        var now = Date.now(), gap = now-last;
+        last = now;
+        if (busy || rnnBusy || voiceBusy || !connected || !pr.srcTrack || pub.isMuted ||
+            track.isMuted || !micOn || pr.srcTrack.enabled === false || pr.srcTrack.muted ||
+            pr.srcTrack.readyState === 'ended' || gap>2000) {
+          frozen = zeros = 0; since = now; return;
+        }
+        var cause = pr.failure;
+        // The worklet reports load every second while it is actually processing.
+        if (pr.pulse && now - Math.max(pr.pulse, since) > 5000) cause = 'обработка остановилась';
+        if (!cause && pr.processedTrack && pr.processedTrack.readyState==='ended') cause='выход остановился';
+        if (!cause && pr.ctxState && pr.ctxState() !== 'running') {
+          if (++frozen===1) wakeAudio('остановка обработки');
+          if (frozen>=6) cause='обработка не проснулась';
+        } else frozen=0;
+        // A quiet call or ambient noise is not evidence of failure.
+        if (!cause && pr.anIn && pr.anOut && pr.ctxState && pr.ctxState()==='running') {
+          try {
+            var loud=peak(pr.anIn)>0.045, silent=peak(pr.anOut)<0.000001;
+            zeros = silent && loud ? zeros+1 : 0;
+            if (zeros>=6) cause='при сигнале с микрофона на выходе тишина';
+          } catch (_) { zeros=0; }
+        }
+        if (!cause) return;
+        busy=true;
+        clearInterval(timer);
+        diag('обработка снята: '+cause,'звук');
+        if (voiceIdx) {
+          // A person who opted for a voice effect must not broadcast their real voice.
+          micSet(false,'Эффект голоса остановился. Микрофон выключен.').then(function(ok){
+            if (ok) { voiceIdx=0; voicePaint(); restore(); }
+          });
+        } else restore();
+      }
+      async function restore() {
+        var pub = micPub();
+        if (LEFT || !pub || pub.track!==track || pr!==RNN_PROC) return;
+        dnPref('off');
+        await rnnApply(false, 'сбой фильтра', true);
+        if (!LEFT && micPub() && micPub().track===track) {
+          var sender=track.sender;
+          var broken=!sender || !sender.track || sender.track.readyState==='ended' || track.processor===pr;
+          if (!broken && !micOn) {
+            say('Эффект голоса остановился. Микрофон выключен.', true);
+            return;
+          }
+          say(broken ? 'Не удалось вернуть звук. Переподключись к комнате.' :
+              'Фильтр остановился. Вернул обычный микрофон без фильтра. Проверь звук.', true);
+          if (broken && micOn && !voiceIdx) offerRejoinBtn();
+        }
+      }
+      if (pr.stopGuard) pr.stopGuard();
+      var timer=setInterval(inspect,500);
+      pr.stopGuard=function(){clearInterval(timer);};
+    }
     function rnnProcessor(plan, pitch, why) {
       var node = null, ctx = null, srcNode = null, dstNode = null, ownCtx = null;
       plan = plan || {};
       return {
         name: 'denoise',
+        glueReady: !!plan.glue,
+        failure: '',
+        ctxState: function(){return ctx && ctx.state;},
         //: КАКАЯ МОДЕЛЬ РАБОТАЕТ СЕЙЧАС - ФАКТ ИЗ WORKLET'А, А НЕ НАШЕ НАМЕРЕНИЕ.
         //: Ставится по докладу `{model}` из обработчика: «попросили» и «работает» это
         //: разные утверждения, а на экране и в откате нужно второе.
@@ -10028,6 +10350,9 @@ registerProcessor('rnn-denoise', RnnProc);
           // второго звукового контекста мы не заводим вовсе - лишний контекст это лишний
           // ресемплер, лишняя память и лишний способ сломаться там, где всё работало.
           ctx = null;
+          this.failure='';
+          this.pulse=0;
+          this.have={};
           if (opts.audioContext && opts.audioContext.sampleRate === 48000) {
             ctx = opts.audioContext;
           }
@@ -10093,16 +10418,37 @@ registerProcessor('rnn-denoise', RnnProc);
           // `GtcrnProcessor` живут в области СВОЕГО модуля, и вторым вызовом обработчик
           // их не увидел бы вовсе.
           var _src = (plan.glue ? plan.glue + '\n' : '') + RNN_WORKLET;
-          var url = URL.createObjectURL(new Blob([_src], { type: 'text/javascript' }));
-          try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
-          node = new AudioWorkletNode(ctx, 'rnn-denoise', {
+          // Reusing a LiveKit AudioContext must not register the same worklet twice.
+          var cache = rnnProcessor.modules || (rnnProcessor.modules = new WeakMap());
+          var names = cache.get(ctx);
+          if (!names) { names = new Map(); cache.set(ctx, names); }
+          var mode = !!plan.glue;
+          if (!names.has(mode)) {
+            var name = names.size ? 'rnn-denoise-alt' : 'rnn-denoise';
+            var url = URL.createObjectURL(new Blob([_src.replace("registerProcessor('rnn-denoise',",
+              "registerProcessor('" + name + "',")], { type: 'text/javascript' }));
+            try { await ctx.audioWorklet.addModule(url); names.set(mode, name); }
+            finally { URL.revokeObjectURL(url); }
+          }
+          node = new AudioWorkletNode(ctx, names.get(mode), {
             numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
             processorOptions: { wasm: plan.wasm || null, model: plan.model || '',
                                 pitch: Number(pitch) || 1 },
           });
-          var _self = this;
+          var _self = this, bound = node;
+          var onFailure = function () {
+            if (node === bound) _self.failure = 'ошибка AudioWorklet';
+          };
+          if (node.addEventListener) node.addEventListener('processorerror', onFailure);
+          else node.onprocessorerror = onFailure;
+          this.unbindError = function () {
+            if (bound.removeEventListener) bound.removeEventListener('processorerror', onFailure);
+            else bound.onprocessorerror = null;
+          };
           node.port.onmessage = function (ev) {
-            if (!ev.data) return;
+            if (node !== bound || !ev.data) return;
+            if (typeof ev.data.load === 'number') _self.pulse = Date.now();
+            if (ev.data.error) _self.failure = 'модель не запустилась';
             if (ev.data.error) say('Шумодав не собрался: ' + ev.data.error
                                    + ' - звук идёт как был.', true);
             //: ФАКТ СОБРАННОЙ МОДЕЛИ ПРИХОДИТ ОТТУДА, ГДЕ ОНА СОБРАЛАСЬ.
@@ -10167,8 +10513,17 @@ registerProcessor('rnn-denoise', RnnProc);
           }
           this.processedTrack = dstNode.stream.getAudioTracks()[0];
         },
-        async restart(opts) { await this.destroy(); await this.init(opts); },
+        async restart(opts) {
+          var load=this.onLoad;
+          await this.destroy(); this.onLoad=load;
+          await this.init(opts);
+          var pub=micPub();
+          if (RNN_PROC===this && pub) filterGuard(this,pub.track);
+        },
         async destroy() {
+          if (this.stopGuard) this.stopGuard();
+          if (this.unbindError) { this.unbindError(); this.unbindError=null; }
+          if (node) node.port.onmessage=null;
           this.onLoad = null;
           this.srcTrack = null;
           this.anIn = this.anOut = null;
@@ -10653,6 +11008,7 @@ registerProcessor('rnn-denoise', RnnProc);
       w.textContent = why;
     };
     dnCycle = async function () {
+      if (typeof rnnBusy !== 'undefined' && rnnBusy) return;
       var i = DN_CYCLE.indexOf(dnPrefGet());
       var next = DN_CYCLE[(i < 0 ? 0 : i + 1) % DN_CYCLE.length];
       dnPref(next);
@@ -10665,7 +11021,7 @@ registerProcessor('rnn-denoise', RnnProc);
       if (next && next !== 'off') dnHoldClear();
       //: ПУСТОЙ ВЫБОР («авто») - ЭТО ТОЖЕ РЕШЕНИЕ, И ЕГО НАДО ПРИМЕНИТЬ: `dnWanted`
       //: превратит его в модель по SIMD, а не оставит как есть.
-      await dnSwitch(next === '' ? dnWanted() : next, 'выбор админа');
+      await dnSwitch(dnWanted(), 'выбор админа');
       dnPaint();
     };
 
@@ -10763,6 +11119,8 @@ registerProcessor('rnn-denoise', RnnProc);
         return true;
       }
       try {
+        if (which==='gtcrn' && RNN_PROC.glueReady===false)
+          return await rnnApply(true,why,true);
         await RNN_PROC.setModel(which, why);
         cpuBad = 0;
         if (why) say('Шумодав: ' + DN[which].human + ' (' + why + ').');
@@ -10810,6 +11168,23 @@ registerProcessor('rnn-denoise', RnnProc);
     // Автоматика входа, сторож занятости кванта, смена голоса и админский выбор модели
     // обязаны делать ОДНО И ТО ЖЕ: иначе, например, автоматика включила бы шумодав,
     // забыв снять встроенный, и мы получили бы двойную обработку (закон №40).
+    // LiveKit 2.7.2 stops its output before restoring capture constraints.
+    // If Firefox rejects those constraints the sender still points at the
+    // ended output. Reattach only this publication's existing microphone.
+    async function restoreMicSender(track, input, output) {
+      var pub = micPub(), sender = track.sender;
+      if (!pub || pub.track !== track || !connected || LEFT || voiceIdx ||
+          track.processor || track.isUpstreamPaused || !sender || !input || !output ||
+          input !== track.mediaStreamTrack || input.kind !== 'audio' ||
+          input.readyState !== 'live' || output.readyState !== 'ended' ||
+          sender.track !== output || input.muted) return false;
+      if ((pub.isMuted || track.isMuted || !micOn) && input.enabled) return false;
+      try {
+        await sender.replaceTrack(input);
+        return sender.track === input;
+      } catch (_) { return false; }
+    }
+
     async function rnnApply(on, why, force) {
       on = !!on;
       var pub = micPub();
@@ -10826,6 +11201,9 @@ registerProcessor('rnn-denoise', RnnProc);
       var _pitch = voiceRatio();
       var _need = on || _pitch !== 1;
       var _wasOn = RNN_ON;
+      var originalTrack = pub.track;
+      var input = RNN_PROC && RNN_PROC.srcTrack;
+      var output = RNN_PROC && RNN_PROC.processedTrack;
       try {
         if (_need) {
           watchStop();
@@ -10840,6 +11218,7 @@ registerProcessor('rnn-denoise', RnnProc);
           await pub.track.setProcessor(proc);
           RNN_PROC = proc;
           RNN_MODEL = (proc && proc.model) || '';
+          filterGuard(proc, pub.track);
           RNN_ON = on;
           cpuBad = 0;
           await applyAudio(audioWant());
@@ -10879,7 +11258,10 @@ registerProcessor('rnn-denoise', RnnProc);
         // здесь ТИШИНА В ЭФИРЕ: обработанной дорожки нет, а исходная уже не публикуется.
         // Один безусловный `stopProcessor` делает вопрос неважным: что бы SDK ни успел,
         // публикуется источник.
-        try { await pub.track.stopProcessor(); } catch (e2) {}
+        try { await originalTrack.stopProcessor(); } catch (e2) {}
+        var restored = await restoreMicSender(originalTrack, input, output);
+        var stuck = output && originalTrack.sender && originalTrack.sender.track === output &&
+          output.readyState === 'ended';
         try { await applyAudio(audioWant()); } catch (e2) {}
         // ═══ БРАУЗЕР НЕ ДАЁТ ЗАПУСТИТЬ ЗВУК БЕЗ ЖЕСТА - ЭТО НЕ ПОЛОМКА, А ОЖИДАНИЕ ═══
         // Авто-включение при входе идёт БЕЗ жеста по построению, и на таком клиенте
@@ -10887,7 +11269,13 @@ registerProcessor('rnn-denoise', RnnProc);
         // и на него перестали бы смотреть. Ждём первого касания и включаем молча; строка
         // при этом всё равно есть, но спокойная и объясняющая, а не отказ.
         var _needGesture = String((e && e.message) || '').indexOf('без твоего действия') >= 0;
-        if (_needGesture && why === 'по умолчанию') {
+        if (stuck) {
+          say('Передача звука прервалась. Переподключись к комнате.', true);
+          if (micOn && !voiceIdx) offerRejoinBtn();
+        } else if (restored) {
+          dnPref('off');
+          say('Браузер отклонил настройки фильтра. Вернул дорожку микрофона без него.', true);
+        } else if (_needGesture && why === 'по умолчанию') {
           rnnArmGesture();
           say('Шумодав включится при первом касании экрана: раньше браузер обработку '
               + 'звука не запускает. Пока идёт встроенное подавление.');
@@ -10971,7 +11359,7 @@ registerProcessor('rnn-denoise', RnnProc);
     //: снимаем совсем, чтобы не держать обработку впустую.
     var voiceBusy = false;
     async function voiceSet(i, why) {
-      if (voiceBusy) return;
+      if (voiceBusy || rnnBusy) return;
       voiceBusy = true;
       var b = $('voice');
       if (b) b.disabled = true;
@@ -12274,8 +12662,8 @@ registerProcessor('rnn-denoise', RnnProc);
     // поэтому смена пары это ПЕРЕСОЗДАНИЕ. Отсюда же берётся мигание при переключении -
     // это свойство виджета, а не наша недоделка.
     var SYMS = [['BTC', 'BINANCE:BTCUSDT'], ['ETH', 'BINANCE:ETHUSDT'],
-                ['SOL', 'BINANCE:SOLUSDT'], ['TON', 'BINANCE:TONUSDT'],
-                ['DXY', 'TVC:DXY'], ['GOLD', 'TVC:GOLD']];
+                ['SOL', 'BINANCE:SOLUSDT'], ['TON', 'BINANCE:GRAMUSDT'],
+                ['DXY', 'CAPITALCOM:DXY'], ['GOLD', 'TVC:GOLD']];
     var TFS = [['5м', '5'], ['15м', '15'], ['1ч', '60'], ['4ч', '240'], ['D', 'D']];
     var chSym = '', chTf = '60', chBy = '', chOpen = false;
     //: ═══ ЧТО ИМЕННО ПОКАЗАНО КОМНАТЕ: ВИДЖЕТ - ОБЩИЙ, КАК И СИМВОЛ ═══
@@ -12478,7 +12866,94 @@ registerProcessor('rnn-denoise', RnnProc);
     // сменить символ «на лету» правда нельзя, - но и пересобирать его при НЕИЗМЕННЫХ
     // символе и таймфрейме незачем. `chBuilt` помнит, ЧТО реально стоит в коробке.
     var chBuilt = '';
+    // An iframe may fire load even for a challenge page. Only the viewer
+    // requesting this separate local graph pays the cost of the history.
+    var tvlKey = '', tvlJob = null;
+    function tvlReset() {
+      if (tvlJob) tvlJob.abort();
+      tvlJob = null;
+      $('tvlLocal').open = false;
+      $('tvlBody').replaceChildren();
+    }
+    function tvlSync() {
+      var key = chOpen && wgt === 'dl' && /^(protocol|chain)\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}$/.test(wgtVal)
+          ? wgtVal : '';
+      if (key === tvlKey) return;
+      tvlReset();
+      tvlKey = key;
+      $('tvlLocal').hidden = !key;
+    }
+    async function tvlRead(response) {
+      if (!response.ok || !response.body) throw Error('unavailable');
+      var reader = response.body.getReader(), chunks = [], size = 0;
+      for (;;) {
+        var part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > 16 * 1024 * 1024) {
+          await reader.cancel();
+          throw Error('too large');
+        }
+        chunks.push(part.value);
+      }
+      return JSON.parse(await new Blob(chunks).text());
+    }
+    function tvlDraw(box, key, data) {
+      var points = key.indexOf('chain/') === 0 ? data : data && data.tvl;
+      if (!Array.isArray(points)) throw Error('missing');
+      var rows = [], now = Date.now() / 1000;
+      points.forEach(function (item) {
+        if (!item || !Number.isFinite(item.date) || item.date < now - 90*86400 || item.date > now+300) return;
+        var value = key.indexOf('chain/') === 0 ? item.tvl : item.totalLiquidityUSD;
+        if (Number.isFinite(value) && value >= 0) rows.push([item.date,value]);
+      });
+      if (rows.length < 2 || rows.length > 500) throw Error('empty');
+      rows.sort(function (a,b) { return a[0]-b[0]; });
+      var first = rows[0], last = rows[rows.length-1], span = last[0]-first[0];
+      if (!span) throw Error('empty');
+      var max = Math.max.apply(null, rows.map(function (p) { return p[1]; })) || 1;
+      function day(t) { return new Date(t*1000).toLocaleDateString('ru-RU',{timeZone:'UTC'}); }
+      var svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 320 110');
+      svg.setAttribute('width','100%');
+      svg.setAttribute('role','img');
+      svg.setAttribute('aria-label','TVL в долларах США, ' + key);
+      var line = document.createElementNS(svg.namespaceURI,'polyline');
+      line.setAttribute('points',rows.map(function (p) {
+        return (3+314*(p[0]-first[0])/span) + ',' + (107-104*p[1]/max);
+      }).join(' '));
+      line.setAttribute('fill','none');
+      line.setAttribute('stroke','currentColor');
+      line.setAttribute('stroke-width','2');
+      svg.appendChild(line);
+      box.textContent = key + ' · TVL на ' + day(last[0]) + ' · $' + Math.round(last[1]).toLocaleString('ru-RU');
+      box.appendChild(svg);
+      box.appendChild(document.createTextNode('DefiLlama · ' + day(first[0]) + ' по ' + day(last[0]) +
+        ' UTC · шкала от $0 до $' + Math.round(max).toLocaleString('ru-RU')));
+    }
+    $('tvlLocal').ontoggle = async function () {
+      tvlSync();
+      if (!this.open || !tvlKey) { tvlReset(); return; }
+      var key = tvlKey, box = $('tvlBody'), job = tvlJob = new AbortController();
+      var timeout = setTimeout(function () { job.abort(); }, 12000);
+      var path = key.indexOf('chain/') === 0 ? 'v2/historicalChainTvl/'+key.slice(6) : key;
+      box.textContent = 'Загружаю историю TVL…';
+      try {
+        var response = await fetch('https://api.llama.fi/'+path, {
+          credentials:'omit', referrerPolicy:'no-referrer', redirect:'error', signal:job.signal
+        });
+        var data = await tvlRead(response);
+        if (job === tvlJob && this.open) tvlDraw(box,key,data);
+      } catch (_) {
+        if (job === tvlJob) box.textContent = 'Нет доступной истории TVL. Попробуй открыть в браузере.';
+      } finally {
+        clearTimeout(timeout);
+        if (job === tvlJob) tvlJob = null;
+      }
+    };
+
     function chartPaint() {
+      tvlSync();
       var box = $('chartbox');
       $('crypto').style.display = chOpen ? '' : 'none';
       $('chart').classList.toggle('on', chOpen);
@@ -12751,8 +13226,7 @@ registerProcessor('rnn-denoise', RnnProc);
       }
       var changed = (k !== wgt || v2 !== wgtVal);
       wgt = k; wgtVal = v2; wgtBy = by || '';
-      if (changed) { wgtBuilt = ''; chBuilt = null; }
-      outBtn('');
+      if (changed) { wgtBuilt = ''; chBuilt = null; outBtn(''); }
       // Панель открывается по тем же правилам, что у графика: явный выбор человека
       // («закрыл руками») и замок сильнее нашего желания показать.
       if (!chOpen && !chShut && !(lockOn && !iAmAdm)) chOpen = true;
@@ -12962,7 +13436,7 @@ registerProcessor('rnn-denoise', RnnProc);
 
     SYMS.forEach(function (p) {
       var b = document.createElement('button');
-      b.className = 'chip'; b.textContent = p[0]; b.dataset.sym = p[1];
+      b.className = 'chip'; b.textContent = p[0] === 'TON' ? 'TON / GRAM' : p[0]; b.dataset.sym = p[1];
       // ПОВТОРНЫЙ ТАП ПО ВЫБРАННОЙ ПАРЕ СНИМАЕТ ЕЁ: у выбора обязан быть обратный ход,
       // и он должен лежать там же, где прямой, - иначе его ищут и не находят.
       b.onclick = function () {
@@ -14007,9 +14481,215 @@ registerProcessor('rnn-denoise', RnnProc);
       return null;
     }
 
+    // No recording, participant identifiers, hardware labels or addresses in reports.
+    // Read the SDK's own stats, never touch congestion control or the existing rx deltas.
+    function wireCallPanel() {
+      var panel = $('callPanel'), media = navigator.mediaDevices, flow = $('callFlow');
+      var choices = ['audioinput','videoinput','audiooutput'];
+      var epoch = 0, refreshing = 0, timer, changing = false, report = '';
+      var wakeCount = 0, recoveries = 0, netChanges = 0;
+      function visible() { return panel.hasAttribute('open') && connected && !LEFT; }
+      function active(kind) {
+        var pub = pubOf(kind === 'audioinput' ? 'microphone' : 'camera');
+        if (kind === 'audiooutput' || !pub || !pub.track || pub.isMuted) return room.getActiveDevice(kind);
+        var raw = pub.track.mediaStreamTrack;
+        if (kind === 'audioinput' && RNN_PROC && pub.track.processor === RNN_PROC) raw = RNN_PROC.srcTrack;
+        return raw && raw.getSettings && raw.getSettings().deviceId;
+      }
+      async function refresh() {
+        var request = ++refreshing;
+        if (!visible()) return;
+        var list = [];
+        try { list = await media.enumerateDevices(); } catch (_) {}
+        if (!visible() || request !== refreshing) return;
+        choices.forEach(function (kind, index) {
+          var select = $(kind), value = '';
+          try { value = active(kind); } catch (_) {}
+          var items = list.filter(function (d) { return d.kind === kind && d.deviceId; });
+          var supported = kind !== 'audiooutput' || typeof HTMLMediaElement.prototype.setSinkId === 'function';
+          var hint = !supported ? 'Выбери в настройках телефона' :
+            !items.length ? 'Сначала дай разрешение' : 'По умолчанию';
+          select.replaceChildren(new Option(hint, ''));
+          select.options[0].disabled = true;
+          items.forEach(function (d,i) {
+            select.add(new Option(d.label || ['Микрофон','Камера','Динамик'][index] + ' ' + (i+1),d.deviceId));
+          });
+          if (items.some(function (d) { return d.deviceId === value; })) select.value = value;
+          select.disabled = !supported || changing || !items.length || !room.switchActiveDevice;
+        });
+      }
+      choices.forEach(function (kind) {
+        $(kind).onchange = async function () {
+          var id = this.value, generation = epoch, hint = $('routeHint');
+          if (!id || !visible() || changing) { refresh(); return; }
+          if (PUB_BUSY || rnnBusy || voiceBusy || (kind === 'audioinput' && voiceIdx)) {
+            hint.textContent = voiceIdx ? 'Сначала отключи эффект голоса.' : 'Подожди завершения переключения.';
+            refresh(); return;
+          }
+          var muted = !micOn;
+          changing = true;
+          choices.forEach(function (k) { $(k).disabled = true; });
+          hint.textContent = 'Переключаю…';
+          try {
+            var ok = await room.switchActiveDevice(kind, id, true);
+            if (generation !== epoch || !visible()) return;
+            if (ok === false) throw Error('switch');
+            var pending = (kind === 'audioinput' && muted) || (kind === 'videoinput' && !pubOf('camera'));
+            hint.textContent = pending ? 'Выбрано для следующего включения.' : 'Устройство выбрано.';
+            if (kind !== 'videoinput') wakeAudio('смена устройства');
+          } catch (_) {
+            if (generation === epoch) hint.textContent = 'Переключить не удалось. Проверь разрешение и подключение устройства.';
+          } finally {
+            changing = false;
+            refresh();
+          }
+        };
+      });
+      function measure(generation) {
+        function tick() {
+          if (!visible() || generation !== epoch) return;
+          var now = Date.now(), lines = [], plain = [];
+          function add(p, self) {
+            var pub, status;
+            p.trackPublications.forEach(function (item) { if (item.source === 'microphone') pub = item; });
+            var track = pub && pub.track, stats = flowStats.get(track);
+            if ((pub && pub.isMuted) || (self && !micOn)) status = 'микрофон выключен';
+            else if (!track) status = 'нет дорожки микрофона';
+            else if (!stats || now - stats.at > STAT_EVERY * 1.6) status = 'нет свежих данных';
+            else if (!Number.isFinite(stats.delta)) status = 'замер…';
+            else {
+              status = (self ? 'отправлено ' : 'получено ') + stats.delta + ' пак. за '
+                + (stats.ms / 1000).toFixed(1) + ' с';
+              if (!stats.delta) status += ' · пауза или обрыв';
+              if (!self && stats.delta && Number.isFinite(stats.sound) && stats.sound >= 0)
+                status += stats.sound > 0 ? ' · есть звук' : ' · тишина';
+              if (!self && stats.loss > 0) status += ' · потеряно ' + stats.loss;
+            }
+            lines.push((self ? 'Я' : nameOf(p)) + ' · ' + status);
+            plain.push((self ? 'Я' : 'Участник ' + plain.length) + ' · ' + status);
+          }
+          try {
+            add(room.localParticipant, true);
+            room.remoteParticipants.forEach(function (p) { if (!isDj(p)) add(p,false); });
+            flow.replaceChildren();
+            lines.forEach(function (s) { var el = document.createElement('div'); el.textContent = s; flow.appendChild(el); });
+            var ua = navigator.userAgent;
+            var platform = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : 'Другая ОС';
+            var browser = initData ? 'Telegram' : /Firefox|FxiOS/.test(ua) ? 'Firefox' :
+              /Chrome|CriOS/.test(ua) ? 'Chromium' : /Safari/.test(ua) ? 'Safari' : 'Браузер';
+            var info = 'Возвратов из фона ' + wakeCount + ' · смен сети ' + netChanges + ' · переподключений ' + recoveries;
+            $('flowHint').textContent = info;
+            report = ['Харма Войсы', new Date().toISOString(), platform + ' · ' + browser,
+              'Фильтр ' + (RNN_ON ? RNN_MODEL : 'выкл'), info].concat(plain).join('\n');
+            $('copyFlow').disabled = false;
+          } catch (_) {
+            report = '';
+            $('copyFlow').disabled = true;
+            $('flowHint').textContent = 'Сейчас статистика недоступна.';
+          }
+          if (visible() && generation === epoch) timer = setTimeout(tick, 1000);
+        }
+        tick();
+      }
+      function reset() {
+        ++epoch; ++refreshing; clearTimeout(timer);
+        flow.replaceChildren(); report = '';
+        $('copyFlow').disabled = true;
+        $('routeHint').textContent = $('copyHint').textContent = $('flowHint').textContent = '';
+        choices.forEach(function (k) { $(k).replaceChildren(); });
+      }
+      function closePanel() {
+        if (panel.open && panel.close) panel.close();
+        panel.removeAttribute('open'); panel.classList.remove('inline');
+        reset();
+      }
+      $('closeCheck').onclick = closePanel;
+      panel.oncancel = reset;
+      $('callCheck').onclick = function () {
+        if (!connected || LEFT) return;
+        reset();
+        if (panel.showModal) panel.showModal();
+        else { panel.setAttribute('open',''); panel.classList.add('inline'); }
+        refresh(); measure(epoch);
+      };
+      $('copyFlow').onclick = async function () {
+        if (!report) return;
+        var saved = report;
+        try {
+          await navigator.clipboard.writeText(saved);
+          $('copyHint').textContent = 'Отчёт скопирован. Автоматически ничего не отправлено.';
+        } catch (_) { $('copyHint').textContent = saved; }
+      };
+      $('wakeCall').onclick = function () {
+        gestureUnlock('проверка связи'); wakeAudio('проверка связи');
+        $('routeHint').textContent = 'Попроси собеседника сказать пару слов.';
+      };
+      room.on(LK.RoomEvent.Disconnected, function () { $('callCheck').hidden = true; closePanel(); });
+      room.on(LK.RoomEvent.Reconnected, function () { recoveries++; refresh(); });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && connected) { wakeCount++; refresh(); }
+      });
+      if (navigator.connection && navigator.connection.addEventListener)
+        navigator.connection.addEventListener('change', function () { if (connected) netChanges++; });
+      if (media && media.addEventListener) media.addEventListener('devicechange', function () {
+        refresh();
+        if (connected && !LEFT && !document.hidden) wakeAudio('подключение гарнитуры');
+      });
+    }
     // Only the SFU routes a direct message. Never fall back to a broadcast on failure.
     var thread = [], unread = new Set(), chatEpoch = 0, drafts = new Map(), recipient = '';
     var box = $('voiceBox'), target = $('voiceTarget'), draft = $('voiceDraft');
+    // Never use a participant-supplied bot name or put a private prompt in a URL.
+    var directBot = 'harecrypta_digest_bot'.replace(/^@/, '');
+    if (!/^[a-zA-Z0-9_]{5,32}$/.test(directBot)) directBot = 'harecrypta_digest_bot';
+    $('voiceBot').href = botUrl(directBot);
+    $('voiceCopy').onclick = async function () {
+      var field = $('voiceAskText'), text = field.value.trim(), epoch = chatEpoch;
+      if (!text) { field.focus(); return; }
+      try {
+        await navigator.clipboard.writeText(text);
+        if (epoch === chatEpoch) $('voiceAskNote').textContent = 'Скопировано. Вставь вопрос в личке.';
+      } catch (_) {
+        if (epoch !== chatEpoch) return;
+        field.select();
+        $('voiceAskNote').textContent = 'Скопируй выделенный текст вручную.';
+      }
+    };
+    var alerts = false, alertAt = 0, lastAlert = null;
+    var alertButton = $('voiceAlert');
+    function clearAlert() {
+      if (lastAlert) lastAlert.close();
+      lastAlert = null;
+    }
+    function joinedAlert() {
+      if (!alerts || !document.hidden || !connected || LEFT || Date.now()-alertAt < 30000) return;
+      alertAt = Date.now();
+      try {
+        clearAlert();
+        lastAlert = new Notification('Харма · Войсы', {body:'В звонок вошёл участник', silent:true});
+        lastAlert.onclick = function () { window.focus(); clearAlert(); };
+      } catch (_) {
+        alerts = false;
+        alertButton.textContent = 'Уведомления в этом браузере недоступны';
+        alertButton.disabled = true;
+      }
+    }
+    if ('Notification' in window && typeof Notification.requestPermission === 'function') {
+      alertButton.hidden = false;
+      alertButton.onclick = async function () {
+        var epoch = chatEpoch;
+        if (alerts) { alerts = false; clearAlert(); }
+        else {
+          try {
+            var allowed = await Notification.requestPermission();
+            if (epoch !== chatEpoch) return;
+            alerts = allowed === 'granted';
+          } catch (_) { alerts = false; }
+          if (!alerts) { $('voiceNote').textContent = 'Браузер не разрешил уведомления.'; return; }
+        }
+        alertButton.textContent = alerts ? 'Отключить уведомления о входе' : 'Уведомить о входе в фоне';
+      };
+    }
     function chatDraw() {
       if (box.hasAttribute("open")) unread.delete(recipient);
       $('voiceOpen').textContent = 'Чат' + (unread.size ? ' • ' + unread.size : '');
@@ -14041,6 +14721,10 @@ registerProcessor('rnn-denoise', RnnProc);
     }
     function chatReset() {
       chatEpoch++;
+      alerts = false; clearAlert();
+      alertButton.textContent = 'Уведомить о входе в фоне';
+      $('voiceAskText').value = $('voiceAskNote').textContent = '';
+      $('voiceAsk').open = false;
       hideChat();
       draft.value = recipient = $('voiceNote').textContent = '';
       thread.length = 0;
@@ -14099,6 +14783,9 @@ registerProcessor('rnn-denoise', RnnProc);
     room.on(LK.RoomEvent.ParticipantConnected, function () { if (box.hasAttribute("open")) chatDraw(); });
     room.on(LK.RoomEvent.ParticipantDisconnected, function () { if (box.hasAttribute("open")) chatDraw(); });
     room.on(LK.RoomEvent.Disconnected, chatReset);
+    room.on(LK.RoomEvent.ParticipantConnected, function (p) {
+      if (!isDj(p)) joinedAlert();
+    });
 
     function onData(payload, p) {
       var m = null;
@@ -14338,8 +15025,9 @@ registerProcessor('rnn-denoise', RnnProc);
   // КНОПКА ПРИ ЭТОМ ТА ЖЕ САМАЯ, А НЕ ВТОРАЯ КОПИЯ (закон №40): два элемента с одним
   // смыслом разошлись бы подписью и обработчиком, и один из них однажды перестал бы
   // открывать чат молча. `botBtn` её ПЕРЕНОСИТ, а не создаёт.
+  function botUrl(name) { return 'https://t.me/' + name; }
   function botGo() {
-    var u = 'https://t.me/' + BOTNAME;
+    var u = botUrl(BOTNAME);
     // `openTelegramLink` открывает чат ВНУТРИ Telegram и не выкидывает в браузер;
     // без SDK (обычный браузер) остаётся обычный переход по той же ссылке.
     try {
