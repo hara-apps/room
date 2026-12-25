@@ -454,6 +454,25 @@
 <p id="verbar" class="ver" style="display:none"></p>
 <p id="tmrbar" class="tmr" style="display:none"></p>
 <div class="card" id="people"></div>
+<style>
+#voiceBox{width:min(92vw,450px);border:1px solid #726198;color:#f6f1ff;background:#211635;border-radius:20px;padding:18px;box-sizing:border-box}
+#voiceBox:not([open]){display:none}
+#voiceBox.inline{display:block;position:fixed;inset:5% auto auto 50%;transform:translateX(-50%);z-index:2000;box-shadow:0 0 0 110vmax #0b021ebe}
+#voiceBox::backdrop{background:#0b021ebe}
+#voiceBox select,#voiceBox input{background:#382952;color:white;padding:13px;border-radius:12px;border:0;min-width:0;font:inherit;width:100%;box-sizing:border-box}
+#voiceBox header,#voiceForm{display:flex;gap:8px}#voiceLog{height:min(38vh,340px);overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+#voiceLog strong{color:#86e6cd}#voiceBox small{display:block;color:#cebfed;margin:10px 0}
+#voiceOpen[hidden],#voiceLinks[hidden]{display:none}
+</style>
+<button id="voiceOpen" hidden>Чат</button>
+<span id="voiceLinks" hidden><button id="voiceShare">Пригласить</button> <a href="/app" target="_blank" rel="noopener">Мои Войсы</a></span>
+<dialog id="voiceBox" aria-label="Чат звонка">
+<header><select aria-label="Кому" id="voiceTarget"></select><button id="voiceClose" aria-label="Закрыть чат">✕</button></header>
+<small>Только во время звонка. Личные сообщения идут выбранному участнику через сервер.</small>
+<div id="voiceLog" role="log"></div>
+<form id="voiceForm"><input id="voiceDraft" aria-label="Сообщение" autocomplete="off" maxlength="1000" placeholder="Написать…"><button id="voiceSend">Отправить</button></form>
+<small id="voiceNote" role="status"></small>
+</dialog>
 <div id="screens"></div>
 <p id="state"></p>
 
@@ -789,7 +808,7 @@
   }
   if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
-  var VERSION = 'b276c9b2c212';
+  var VERSION = '03aa1bd0c70e';
   // ═══ ДОГОВОР, А НЕ ВЕРСИЯ ═══
   // Версия меняется на каждой правке страницы и значит «есть свежее». Договор - это
   // ФОРМАТ провода: форма токена, имена ручек, поля ответа. Он поднимается ТОЛЬКО когда
@@ -823,7 +842,7 @@
   //: не настройкой.
   //: ПАРАМЕТР `api` ОСТАЁТСЯ СИЛЬНЕЕ ВСЕГО: им чинят живой контур руками, и отнять эту
   //: возможность значило бы запереть страницу на одном адресе (блокер 07.09).
-  var API = (q.get('api')
+  var API = ((!PERM && q.get('api'))
              || ((SELF && location.origin) ? location.origin : '')
              || 'https://rtc.harma.cc').replace(/\/+$/, '');
   // ═══ ВТОРОЙ АДРЕС ТОГО ЖЕ WORKER'А - ЭТО НЕ ЗАПАС, А ЖИВОЙ БЛОКЕР ═══
@@ -845,7 +864,7 @@
   //: есть приехал бы лишь в том случае, когда он не нужен.
   //: ПАРАМЕТР ОСТАЁТСЯ СИЛЬНЕЕ ВШИТОГО - ровно как у `api`: страница, выложенная до
   //: появления второго адреса, иначе оставалась бы с одним до следующей выкладки.
-  var API2 = (q.get('api2') || 'https://hara-search.laynenorstrud.workers.dev').replace(/\/+$/, '');
+  var API2 = ((!PERM && q.get('api2')) || 'https://hara-search.laynenorstrud.workers.dev').replace(/\/+$/, '');
   //: НЕПОДСТАВЛЕННЫЙ ПЛЕЙСХОЛДЕР - ЭТО ОТСУТСТВИЕ АДРЕСА, А НЕ АДРЕС. Оставь мы его как
   //: есть, `apiSwap` собрал бы из него относительный путь и отправил бы запрос на САМ
   //: github.io - то есть отказ первого адреса лечился бы запросом в никуда.
@@ -873,7 +892,7 @@
   //: конкретную комнату кнопкой из бота), потом `startapp` (именованная мини-аппка), потом
   //: короткая ссылка. Поставь мы зеркало первым - кнопка «Войти» из бота перестала бы
   //: уводить в НАЗВАННУЮ ею комнату на том же хосте.
-  var ROOM = (q.get('room') || START_PARAM || (SELF && SELF.room) || '').toLowerCase();
+  var ROOM = ((PERM && SELF.room) || q.get('room') || START_PARAM || (SELF && SELF.room) || '').toLowerCase();
   // ═══ ИМЯ БОТА - ПАРАМЕТРОМ ССЫЛКИ, ВШИТОЕ ПРИ ВЫКЛАДКЕ ЗАПАСНЫМ ═══
   // Тот же порядок, что у адреса эндпоинта, и по той же причине: страница ОДНА на всех
   // ботов, а `harecrypta_digest_bot` подставляется из переменной `MINIAPP_BOT`, которой на живом боте
@@ -881,7 +900,7 @@
   // заново на каждый тап и знает имя всегда, когда его знает бот.
   // НЕПОДСТАВЛЕННЫЙ ПЛЕЙСХОЛДЕР - ЭТО НЕ ИМЯ: он выглядит как значение и увёл бы в 404.
   var BOTNAME = (function () {
-    var b = String(q.get('bot') || '').replace(/^@/, '');
+    var b = String((!PERM && q.get('bot')) || '').replace(/^@/, '');
     if (!b) { var t = 'harecrypta_digest_bot'; if (t.indexOf('{') < 0) b = t; }
     return /^[A-Za-z0-9_]{4,40}$/.test(b) ? b : '';
   })();
@@ -996,7 +1015,7 @@
   // ДВА СПОСОБА ВОЙТИ, И ОНИ РАЗНЫЕ ПО ТОМУ, ЧТО ДОКАЗЫВАЮТ. Подпись Telegram доказывает
   // ЧЕЛОВЕКА; разовая ссылка доказывает только то, что её выдали мы. Второе слабее, и в
   // комнате это помечено - участники должны понимать, кто с ними.
-  var WEB = q.get('web') || '';
+  var WEB = (!PERM && q.get('web')) || '';
   //: ЧТО ПОМНИТ СТРАНИЦА ПРО ВХОД В ПОСТОЯННУЮ КОМНАТУ. Имя - чтобы не спрашивать дважды
   //: (в том числе на возврате после обрыва), код - чтобы не просить его заново на каждом
   //: круге, стук - чтобы опрашивать СВОЮ заявку, а не заводить новую.
@@ -8058,6 +8077,23 @@
     //: истины о «вошёл ли я» - это закон №40 в чистом виде, и расходились они ровно на
     //: такой строке.
     connected = true;
+    $('voiceOpen').hidden = false;
+    if (PERM) {
+      var safePath = '/r/' + ROOM;
+      $('voiceLinks').hidden = false;
+      $('voiceShare').onclick = async function () {
+        var link = location.origin + safePath;
+        try {
+          if (navigator.share) await navigator.share({url:link});
+          else { await navigator.clipboard.writeText(link); say('Ссылка скопирована'); }
+        } catch (e) { if (e.name !== 'AbortError') window.prompt('Ссылка', link); }
+      };
+      try {
+        var recent = JSON.parse(localStorage.getItem('voice-history') || '[]');
+        localStorage.setItem('voice-history', JSON.stringify([safePath].concat(
+          recent.filter(function (path) { return path !== safePath; })).slice(0, 12)));
+      } catch (e) { /* Storage may be disabled in an embedded browser. */ }
+    }
     //: СОСТАВ КОМНАТЫ - СРАЗУ ПОСЛЕ ВХОДА, НА ВСЕХ ВХОДАХ. См. `syncPeople` выше.
     diagJoin('в комнате после входа: ' + syncPeople() + ' (считая себя)');
     //: ═══ ЖЕСТ БЫЛ - РАЗРЕШАЕМ ЗВУК СРАЗУ, НЕ ДОЖИДАЯСЬ ЖАЛОБЫ ════════════════════════
@@ -13971,10 +14007,104 @@ registerProcessor('rnn-denoise', RnnProc);
       return null;
     }
 
+    // Only the SFU routes a direct message. Never fall back to a broadcast on failure.
+    var thread = [], unread = new Set(), chatEpoch = 0, drafts = new Map(), recipient = '';
+    var box = $('voiceBox'), target = $('voiceTarget'), draft = $('voiceDraft');
+    function chatDraw() {
+      if (box.hasAttribute("open")) unread.delete(recipient);
+      $('voiceOpen').textContent = 'Чат' + (unread.size ? ' • ' + unread.size : '');
+      target.replaceChildren(new Option('Общий чат' + (unread.has('') ? ' •' : ''), ''));
+      room.remoteParticipants.forEach(function (peer) {
+        if (!isDj(peer)) target.add(new Option('Лично · ' + nameOf(peer) + ' (' +
+          peer.identity.slice(-5) + ')' + (unread.has(peer.identity) ? ' •' : ''), peer.identity));
+      });
+      var gone = recipient && !room.remoteParticipants.has(recipient);
+      if (gone) target.add(new Option('Собеседник вышел', recipient));
+      target.value = recipient;
+      $('voiceSend').disabled = !!gone;
+      var log = $('voiceLog');
+      log.replaceChildren();
+      thread.forEach(function (row) {
+        if (row.id !== recipient) return;
+        var line = document.createElement('p'), b = document.createElement('strong');
+        b.textContent = row.name + ' ';
+        line.append(b, document.createTextNode(row.text));
+        log.append(line);
+      });
+      log.scrollTop = log.scrollHeight;
+    }
+    function chatAdd(id, name, text) {
+      thread.push({id:id, name:name, text:text});
+      if (thread.length > 150) thread.shift();
+      unread.add(id);
+      chatDraw();
+    }
+    function chatReset() {
+      chatEpoch++;
+      hideChat();
+      draft.value = recipient = $('voiceNote').textContent = '';
+      thread.length = 0;
+      drafts.clear(); unread.clear();
+      target.replaceChildren(); $('voiceLog').replaceChildren();
+      $('voiceOpen').hidden = true;
+      $('voiceOpen').textContent = 'Чат';
+    }
+    function chatIn(m, p) {
+      if (!connected || !p || room.remoteParticipants.get(p.identity) !== p ||
+          funOff[String(p.identity)] || typeof m.to !== 'string' ||
+          (m.to && m.to !== room.localParticipant.identity) || typeof m.text !== 'string' ||
+          !m.text.trim() || m.text.length > 1000 || !floodOk('chat:' + p.identity)) return;
+      chatAdd(m.to ? p.identity : '', nameOf(p), m.text);
+    }
+    function hideChat() {
+      if (box.close && box.open) box.close();
+      else { box.removeAttribute('open'); box.classList.remove('inline'); }
+    }
+    $('voiceOpen').onclick = function () {
+      if (box.showModal) box.showModal();
+      else { box.setAttribute('open', ''); box.classList.add('inline'); }
+      chatDraw();
+    };
+    $('voiceClose').onclick = hideChat;
+    target.onchange = function () {
+      drafts.set(recipient, draft.value);
+      recipient = target.value;
+      draft.value = drafts.get(recipient) || '';
+      $('voiceNote').textContent = '';
+      chatDraw();
+    };
+    $('voiceForm').onsubmit = async function (ev) {
+      ev.preventDefault();
+      var to = recipient, text = draft.value.trim(), epoch = chatEpoch;
+      if (!text || text.length > 1000) return;
+      if (!connected || iAmFunOff() || (to && !room.remoteParticipants.has(to))) {
+        $('voiceNote').textContent = 'Отправка недоступна.'; return;
+      }
+      if (!floodOk('chat:self')) { $('voiceNote').textContent = 'Подожди секунду.'; return; }
+      var opts = {reliable:true};
+      if (to) opts.destinationIdentities = [to];
+      $('voiceNote').textContent = '';
+      try {
+        var payload = new TextEncoder().encode(JSON.stringify({t:'voice-chat', text:text, to:to}));
+        await room.localParticipant.publishData(payload, opts);
+        if (epoch !== chatEpoch || !connected) return;
+        if (recipient === to && draft.value.trim() === text) draft.value = '';
+        else if ((drafts.get(to) || '').trim() === text) drafts.delete(to);
+        chatAdd(to, 'Вы', text);
+      } catch (e) {
+        if (epoch === chatEpoch) $('voiceNote').textContent = 'Доставка не подтверждена.';
+      }
+    };
+    $('voiceOpen').hidden = !connected;
+    room.on(LK.RoomEvent.ParticipantConnected, function () { if (box.hasAttribute("open")) chatDraw(); });
+    room.on(LK.RoomEvent.ParticipantDisconnected, function () { if (box.hasAttribute("open")) chatDraw(); });
+    room.on(LK.RoomEvent.Disconnected, chatReset);
+
     function onData(payload, p) {
       var m = null;
       try { m = JSON.parse(new TextDecoder().decode(payload)); } catch (e) { return; }
       if (!m || !m.t) return;
+      if (m.t === 'voice-chat') { chatIn(m, p); return; }
       if (m.t === 'hand' && p) upsert(p.identity, { hand: m.up ? Date.now() : 0 });
       // «ОТОШЁЛ» ЧИТАЕТСЯ У ВСЕХ - В ЭТОМ ВЕСЬ СМЫСЛ СТАТУСА. Своё состояние сюда не
       // попадает: канал данных возвращает отправителю только чужое.
