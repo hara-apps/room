@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#19122f">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app/icon-192.png">
+<title>Харма · Войсы</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#110d20;color:#faf8ff;font:16px/1.48 system-ui,sans-serif;color-scheme:dark}
+main{width:min(100%,900px);margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px 70px}
+header,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:24px}header strong{margin-right:auto;letter-spacing:-.4px;font-size:20px}
+header img{border-radius:11px;width:40px;height:40px}
+a{color:#d2beff;text-underline-offset:4px}
+button,input,select,.btn{font:inherit;border:0;border-radius:13px;padding:12px 15px;min-height:44px;min-width:0}
+button,.btn{cursor:pointer;background:#392c57;color:#eee6ff;font-size:14px;font-weight:650;text-decoration:none}
+button:hover,.btn:hover{filter:brightness(1.22)}
+:focus-visible{outline:3px solid #c9a6ff;outline-offset:2px}
+.primary{background:#83f1c1;color:#10271f;padding-inline:24px}
+input,select{background:#110d20;border:1px solid #5b497b;width:100%}
+input::placeholder{color:#b4a9cc}
+.hero,section{border-radius:24px;padding:clamp(16px,3vw,28px);border:1px solid #372c50;background:#1e172f}
+.hero{background:radial-gradient(ellipse at 86% 0%,#7441c6,transparent 58%),linear-gradient(130deg,#291949,#361269);position:relative;overflow:hidden}
+.hero svg{position:absolute;right:4%;top:5%;width:32%;height:46%;pointer-events:none}
+h1,h2,p{margin:0 0 12px}h1{font-size:clamp(26px,5vw,44px);line-height:1.08;letter-spacing:-1.3px}h2{font-size:21px;letter-spacing:-.5px}
+.hero p{margin-bottom:24px;color:#ded4fa;font-size:15px;max-width:60%}
+.row input{flex:1 1 190px}.row button{flex:auto}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:16px;align-items:start}
+section{min-width:0}section+section{margin-top:16px}
+small,p,.empty{color:#c3b6d9;font-size:14px;display:block}
+small{margin:10px 0}
+details{margin-top:16px}summary{cursor:pointer;color:#dbcaff;font-weight:600}
+.stack{display:grid;gap:10px;margin-top:12px}
+.item{border-top:1px solid #423357;padding:12px 0;overflow-wrap:anywhere}
+.item strong{display:block;margin-bottom:8px}
+.actions{gap:6px}.actions>*{font-size:13px;padding:11px}
+#notice:not(:empty){position:sticky;top:8px;z-index:2;background:#efe9ff;color:#251939;border-radius:14px;padding:14px;margin:12px 0}
+[hidden]{display:none!important}
+@media(max-width:670px){.grid{grid-template-columns:1fr}header strong{font-size:17px}header a{font-size:14px}header{gap:7px}header button{width:100%}.hero svg{top:0;width:25%}.hero p{max-width:72%}}
+</style>
+</head>
+<body>
+<main>
+<header><img alt="" src="/app/icon-192.png"><strong>Харма · Войсы</strong>
+<a id="agent" rel="noopener" target="_blank">Гробовщик ↗</a><button id="install">На главный экран</button></header>
+<p id="notice" role="status"></p>
+<div class="hero">
+<svg viewBox="0 0 240 100" aria-hidden="true" fill="none" stroke="#90ffda" stroke-width="8" stroke-linecap="round">
+<path d="M10 48v4M26 40v20M42 30v40M58 44v12M74 22v56M90 8v84M106 27v46M122 39v22M138 16v68M154 24v52M170 40v20M186 31v38M202 43v14M218 48v4"/></svg>
+<h1>Войти в комнату</h1>
+<p>Введи ссылку, имя или шесть цифр. Можно без Telegram.</p>
+<form class="row" id="join"><input id="room" aria-label="Комната" autocomplete="off" placeholder="Например, planerka или 123456" required maxlength="250" autocapitalize="off">
+<button class="primary">Войти →</button><button type="button" id="save">Сохранить</button></form>
+</div>
+<div class="grid">
+<div>
+<section><h2>Сохранённые</h2><div id="stars"></div>
+<details><summary>Недавние звонки</summary><div id="history"></div><button id="clear">Очистить историю</button></details>
+</section>
+<section><h2>Мои комнаты</h2><p>Создать постоянную комнату или изменить доступ можно у <a id="bot" target="_blank" rel="noopener">Гробовщика</a> в разделе «Созвон → Мои комнаты».</p>
+<form id="pair" class="stack"><label for="code">Созвон → Код для входа</label>
+<input id="code" type="password" maxlength="32" required autocomplete="off" placeholder="Одноразовый код из бота">
+<button>Подключить список на 30 дней</button></form>
+<div id="mine"></div><button id="logout" hidden>Отключить это устройство</button>
+<small>Код открывает список комнат. Для входа может понадобиться PIN или разрешение владельца.</small></section>
+</div>
+<section><h2>Контакты</h2>
+<p>Выбери комнату для приглашения. Отправку ты подтвердишь в Telegram или в приложении сообщений.</p>
+<select aria-label="Комната для приглашения" id="invite"></select>
+<div id="people"></div>
+<details id="add"><summary>Добавить контакт</summary>
+<form class="stack" id="newContact">
+<button type="button" id="pick" hidden>Из телефонной книги</button>
+<input id="who" required maxlength="56" placeholder="Имя" aria-label="Имя" autocomplete="off">
+<input id="address" required maxlength="40" placeholder="@user или +7…" aria-label="Телефон или Telegram" autocomplete="off">
+<button>Сохранить контакт</button></form>
+</details><small>Контакты, история и сохранённые комнаты остаются в этом браузере. На другом домене список будет отдельным.</small>
+<button id="wipe">Удалить местные данные</button>
+</section></div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const bot='harecrypta_digest_bot';
+$('agent').href=$('bot').href='https://t.me/'+(/^[a-zA-Z0-9_]{5,32}$/.test(bot)?bot:'harecrypta_digest_bot');
+function note(s){$('notice').textContent=s}
+function roomPath(input){
+  if(typeof input!=='string')return '';
+  let p=input.trim().toLowerCase();
+  if(p.startsWith('https://')){
+    let u; try{u=new URL(p)}catch{return ''}
+    if(u.username||u.password||u.search||u.hash||u.port||
+      ![location.hostname,'rtc.harma.cc','harma.cc','www.harma.cc','harma.com.ru','www.harma.com.ru','test.harma.com.ru','hara-search.laynenorstrud.workers.dev'].includes(u.hostname))return '';
+    p=u.pathname;
+  }
+  p=p.replace(/\/$/,'');
+  if(/^\d{6}$/.test(p))return '/j/'+p;
+  if(/^\/j\/\d{6}$/.test(p))return p;
+  if(!p.includes('/') && /^\d+$/.test(p))return '';
+  const slug=p.replace(/^\/r\//,'');
+  return /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(slug)&&!slug.includes('--')?'/r/'+slug:'';
+}
+function entered(){
+  let p=roomPath($('room').value);
+  note(p?'':'Проверь ссылку, имя комнаты или шестизначный номер.');
+  return p;
+}
+$('join').onsubmit=e=>{e.preventDefault();let p=entered();if(p)location.assign(p)};
+function read(k){
+  try{const a=JSON.parse(localStorage.getItem('voice-'+k));if(Array.isArray(a))return a}catch{}
+  return [];
+}
+function save(k,a){
+  try{localStorage.setItem('voice-'+k,JSON.stringify(a));draw();return true}
+  catch{note('Не удалось сохранить в этом браузере.');return false}
+}
+const paths=k=>read(k).filter(p=>p && roomPath(p)===p);
+let owned=[], numbers=new Map();
+$('save').onclick=()=>{const p=entered();if(p)save('stars',Array.from(new Set([p,...paths('stars')])))};
+$('clear').onclick=()=>save('history',[]);
+$('wipe').onclick=()=>{if(confirm('Удалить контакты, историю и сохранённые комнаты в этом браузере?')){
+  for(const k of ['contacts','history','stars'])save(k,[]);
+}};
+function item(list,label){
+  const block=document.createElement('div'), title=document.createElement('strong'), actions=document.createElement('div');
+  block.className='item';title.textContent=label;actions.className='actions';block.append(title,actions);list.append(block);return actions;
+}
+function action(block,text,run){
+  const b=document.createElement('button');b.textContent=text;b.onclick=run;block.append(b);
+}
+function directory(key,arr){
+  const list=$(key);list.replaceChildren();
+  if(!arr.length){list.className='empty';list.textContent=key==='stars'?'Введи адрес выше и нажми «Сохранить».':key==='mine'&&$('logout').hidden?'':'Пока пусто';return}
+  list.className='';
+  for(const p of arr){
+    const short=numbers.get(p);
+    const row=item(list,p.slice(3)+(short?' · '+short:'')), link=location.origin+p;
+    action(row,'Войти',()=>location.assign(p));
+    action(row,'Ссылка',async()=>{
+      try{await navigator.clipboard.writeText(link);note('Ссылка скопирована')}
+      catch{prompt('Ссылка',link)}
+    });
+    if(short)action(row,'По номеру',async()=>{
+      const numeric=location.origin+'/j/'+short;
+      try{await navigator.clipboard.writeText(numeric);note('Короткая ссылка скопирована')}
+      catch{prompt('Короткая ссылка',numeric)}
+    });
+    if(navigator.share)action(row,'Поделиться',async()=>{try{await navigator.share({url:link})}catch(e){if(e.name!=='AbortError')note('Не удалось поделиться.')}});
+    if(key==='stars')action(row,'Убрать',()=>save(key,arr.filter(v=>v!==p)));
+    else if(!paths('stars').includes(p))action(row,'Сохранить',()=>save('stars',[p,...paths('stars')]));
+  }
+}
+function validAddr(v){return typeof v==='string' && /^(@[a-zA-Z][a-zA-Z0-9_]{4,31}|\+?\d{7,15})$/.test(v)}
+function draw(){
+  const stars=paths('stars'), recent=paths('history');
+  directory('stars',stars);directory('history',recent);directory('mine',owned);
+  const sel=$('invite'),previous=sel.value;
+  sel.replaceChildren(new Option('Выбери комнату…',''));
+  for(const p of new Set([...stars,...owned,...recent]))sel.add(new Option(p.slice(3)+' · '+p.slice(1,2),p));
+  sel.value=previous; if(sel.selectedIndex<0)sel.selectedIndex=0;
+  $('people').replaceChildren();
+  const people=read('contacts').filter(c=>c&&validAddr(c.addr)&&typeof c.name==='string');
+  for(const c of people){
+    const row=item($('people'),c.name+' · '+c.addr);
+    action(row,'Пригласить',()=>{
+      const p=roomPath(sel.value);if(!p){note('Выбери сохранённую или недавнюю комнату.');return}
+      const text=encodeURIComponent('Заходи на созвон '+location.origin+p);
+      if(c.addr.startsWith('@'))location.assign('https://t.me/'+c.addr.slice(1)+'?text='+text);
+      else location.assign('sms:'+c.addr+(/iPhone|iPad/.test(navigator.userAgent)?'&':'?')+'body='+text);
+    });
+    action(row,'Удалить',()=>save('contacts',people.filter(v=>v!==c)));
+  }
+}
+$('newContact').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('who').value.trim(),addr=$('address').value.trim().replace(/[ ()-]/g,'');
+  if(!name||!validAddr(addr)){note('Укажи имя и телефон или @username.');return}
+  if(save('contacts',[{name,addr},...read('contacts').filter(x=>x&&x.addr!==addr)])){
+    e.target.reset();$('add').open=false;note('Контакт сохранён в этом браузере.');
+  }
+};
+if(navigator.contacts?.select){
+  $('pick').hidden=false;
+  $('pick').onclick=async()=>{
+    try{
+      const [c]=await navigator.contacts.select(['name','tel'],{multiple:false});
+      if(c){$('who').value=c.name?.[0]||'';$('address').value=c.tel?.[0]||''}
+    }catch{note('Введи контакт вручную.')}
+  };
+}
+async function api(path,body={}){
+  const r=await fetch('/app/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Harma-Voice':'1'},body:JSON.stringify(body),redirect:'error',cache:'no-store'});
+  if(!r.ok)throw Error(String(r.status));
+  return r.json();
+}
+async function rooms(){
+  try{
+    const data=await api('rooms');
+    numbers=new Map(data.rooms.filter(r=>/^\d{6}$/.test(r.num)).map(r=>['/r/'+r.slug,r.num]));
+    owned=data.rooms.map(r=>roomPath('/r/'+r.slug)).filter(Boolean);
+    $('logout').hidden=false;$('pair').hidden=true;
+  }catch(e){
+    owned=[];numbers.clear();$('logout').hidden=true;$('pair').hidden=false;
+    if(e.message!=='403')note('Список комнат недоступен. Можно войти по ссылке.');
+  }
+  draw();
+}
+$('pair').onsubmit=async e=>{
+  e.preventDefault();const code=$('code').value.trim();$('code').value='';
+  try{await api('pair',{code});note('');await rooms()}
+  catch{note('Подключение не удалось. Получи свежий код в Гробовщике.')}
+};
+$('logout').onclick=async()=>{
+  try{await api('logout');await rooms();note('Устройство отключено.')}
+  catch{note('Не удалось выйти. Отключи устройства через бота.')}
+};
+let install;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e});
+$('install').onclick=async()=>{
+  if(install){await install.prompt();install=null;return}
+  note('На iPhone открой в Safari → Поделиться → На экран «Домой». На Android в Chrome открой меню ⋮ → Добавить на главный экран.');
+};
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)$('install').hidden=true;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/app/sw.js',{scope:'/app'}).catch(()=>note('Установка недоступна. Можно добавить закладку.'));
+draw();rooms();
+window.addEventListener('pageshow',e=>{if(e.persisted)rooms()});
+</script>
+</body></html>
