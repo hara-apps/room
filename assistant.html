@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Гробовщик · HARMA Voice</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f5f4ff;background:#0b0a15;font:16px/1.4 system-ui,sans-serif}
+main{width:min(100%,520px);margin:auto;text-align:center;padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom))}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{font-weight:650;font-size:12px;letter-spacing:2px;color:#c5bfff}
+time{font-variant-numeric:tabular-nums;letter-spacing:1px;color:white}
+h1{font-size:30px;letter-spacing:-.7px;margin:12px 0 2px}
+#scene{position:relative;display:grid;place-items:center;overflow:hidden;height:clamp(195px,43vh,420px);border-radius:26px;margin:18px 0;
+background:radial-gradient(ellipse at 48% 42%,#463768 0,#201b38 45%,#121020 80%);box-shadow:inset 0 0 0 1px #ffffff12}
+canvas,video{position:absolute;width:100%;height:100%;object-fit:contain}
+#orb{width:min(37vw,154px);aspect-ratio:1;border:1px solid #ba94ff;border-radius:100%;
+background:radial-gradient(circle at 30% 20%,#c2fff7,#9157ff 36%,#2d1459 62%,#8c72ef);
+box-shadow:0 0 0 14px #b08fff17,0 0 0 30px #b08fff0e,0 0 60px #814efc8a}
+#status{color:#8debd9;min-height:44px;margin:8px 0;font-size:16px}#rate{color:#ddd9ff}
+small{display:block;color:#b1abc6;margin:10px auto 18px;max-width:380px}
+button{color:#171124;border:none;border-radius:18px;background:#b8a4ff;min-height:54px;font:inherit;font-weight:650;flex:1;padding:10px;cursor:pointer}
+button:disabled{opacity:.48;cursor:default}#stop{background:#ff726e}#mute{background:#29263c;color:#eeeaff}
+[hidden]{display:none!important}
+</style></head>
+<body><main>
+<header>HARMA / VOICE <time id="clock">00:00</time></header>
+<div id="scene"><div id="orb"></div><video id="face" autoplay playsinline muted hidden></video></div>
+<h1>Гробовщик</h1><div id="rate">Личный звонок с ИИ</div>
+<div id="status" role="status">Открой звонок из лички бота</div>
+<small id="terms">В разделе «Созвон» выбери «Позвонить Гробовщику».</small>
+<footer><button id="start" hidden>Начать звонок</button>
+<button id="mute" hidden>Выключить микрофон</button><button id="stop" hidden>Завершить</button></footer>
+</main>
+<script>
+'use strict';
+const by=id=>document.getElementById(id);
+const input=new URLSearchParams(location.hash.slice(1).replaceAll('#','&'));
+const auth=input.get('tgWebAppData'), code=input.get('call');
+history.replaceState(null,'',location.pathname);
+let room, mic, ctx, analyser, meter, beat, timeout, audio, done=false, endAt, info, scene3d;
+const show=text=>by('status').textContent=text;
+function clock(s){by('clock').textContent=[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')}
+function load(src,integrity){
+ return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.integrity='sha384-'+integrity;
+  s.crossOrigin='anonymous';s.onload=ok;s.onerror=no;document.head.append(s)});
+}
+function character(){
+ const T=window.THREE,box=by('scene'),render=new T.WebGLRenderer({antialias:true,alpha:true});
+ render.setPixelRatio(Math.min(2,devicePixelRatio));box.append(render.domElement);by('orb').hidden=true;
+ const world=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,30);
+ camera.position.set(0,.1,6.6);
+ const head=new T.Group();world.add(head);
+ function mesh(parent,g,color,x,y,z,glow=false){
+  const mat=glow?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,flatShading:true,roughness:.48,metalness:.24});
+  const m=new T.Mesh(g,mat);parent.add(m);m.position.set(x,y,z);return m
+ }
+ function oval(parent,c,x,y,z,a,b,d,glow=false){
+  const m=mesh(parent,new T.IcosahedronGeometry(1,2),c,x,y,z,glow);
+  m.scale.set(a,b,d);return m
+ }
+ const dark=0x141128,metal=0xa59cc9,light=0x8efbe7;
+ // Faceted hood, inset mask, luminous pupils and articulated jaw.
+ oval(world,dark,0,-2,-.25,2.2,1.1,.95);
+ oval(head,0x211c3f,0,.2,-.15,1.28,1.57,1.08);
+ oval(head,0x090816,0,.12,.43,1.1,1.36,.71);
+ oval(head,metal,0,.32,.72,.83,.94,.62);
+ const jaw=new T.Group();head.add(jaw);jaw.position.set(0,-.53,.96);
+ oval(jaw,0x8375aa,0,-.12,0,.52,.33,.32);
+ const eyes=[];
+ for(const sign of [-1,1]){
+  const x=sign*.34;
+  oval(head,0x141225,x,.28,1.22,.31,.23,.17).rotation.z=sign*.19;
+  eyes.push(oval(head,light,x,.27,1.385,.145,.05,.035,true));
+  oval(head,metal,sign*.55,-.06,1.02,.21,.23,.2);
+  oval(world,0x473974,sign*.9,-1.47,.36,1.02,.21,.5).rotation.z=sign*.52;
+  for(let i=0;i<3;i++)oval(jaw,metal,sign*(.065+.12*i),.08,.29,.052,.09,.04);
+ }
+ oval(head,0x211531,0,-.04,1.3,.086,.14,.08);
+ oval(head,metal,0,-.29,1,.47,.23,.31);
+ const jewel=mesh(head,new T.OctahedronGeometry(.13),light,0,.87,1.25,true);
+ const rim=mesh(world,new T.TorusGeometry(1.72,.012,8,90),0xa48aff,0,.22,-.8,true);
+ world.add(new T.HemisphereLight(0xffedff,0x6d4bb9,1.6));
+ for(const [color,x,y] of [[0x8cfff3,-3,3],[0xc25aff,3,1]]){
+  const l=new T.DirectionalLight(color,2.3);l.position.set(x,y,2);world.add(l)
+ }
+ function size(){camera.aspect=box.clientWidth/box.clientHeight;camera.updateProjectionMatrix();render.setSize(box.clientWidth,box.clientHeight,false)}
+ size();window.addEventListener('resize',size);
+ return {frame(t,v){head.rotation.y=.17*Math.sin(t*.68);head.rotation.z=.035*Math.cos(t);
+   head.position.y=.045*Math.sin(t*1.6);jaw.position.y=-.53-v*.2;jaw.rotation.x=.32*v;
+   for(const e of eyes)e.scale.y=(t%4<.1?.008:.05)+v*.025;
+   rim.scale.setScalar(1+v*.035);jewel.rotation.y=t;render.render(world,camera)},
+   close(){window.removeEventListener('resize',size);render.dispose()}};
+}
+function animate(t){
+ if(done)return;
+ let v=0;if(analyser){analyser.getByteTimeDomainData(meter);for(const n of meter)v+=(n-128)**2;v=Math.min(1,Math.sqrt(v/meter.length)/20)}
+ if(scene3d)scene3d.frame(t/1000,v);else by('orb').style.transform='scale('+(1+.32*v)+')';
+ requestAnimationFrame(animate)
+}
+async function signal(op){
+ await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(op==='start'?{op,auth,mode:info.mode,rate:info.rate,seconds:info.seconds}:{op})),
+ {reliable:true,destinationIdentities:['agent']})
+}
+function finish(text='Звонок завершён'){
+ if(done)return;done=true;clearInterval(beat);clearTimeout(timeout);show(text);
+ by('start').hidden=by('mute').hidden=by('stop').hidden=true;
+ by('terms').textContent='Для нового звонка открой «Созвон» в личке.';
+ mic?.stop();audio?.pause();by('face').srcObject=null;ctx?.close();scene3d?.close();
+ if(room){const disconnect=()=>room.disconnect();signal('stop').catch(()=>{}).finally(disconnect);setTimeout(disconnect,500)}
+}
+async function begin(){
+ by('start').hidden=true;by('stop').hidden=false;show('Подключаю микрофон…');
+ try{
+  ctx=new AudioContext();await ctx.resume();
+  const LK=window.LivekitClient;room=new LK.Room();
+  room.on('disconnected',()=>finish()).on('participantDisconnected',p=>{if(p.identity==='agent')finish()});
+  room.on('trackSubscribed',(track,pub,p)=>{
+   if(done||p.identity!==(info.mode==='real'?'face':'agent'))return;
+   if(track.kind==='video'){by('face').hidden=false;by('orb').hidden=true;track.attach(by('face'));return}
+   if(track.kind!=='audio')return;
+   audio=track.attach();audio.muted=true;audio.play().catch(()=>finish("Включи воспроизведение звука"));
+   const node=ctx.createMediaStreamSource(new MediaStream([track.mediaStreamTrack]));
+   analyser=ctx.createAnalyser();analyser.fftSize=512;meter=new Uint8Array(analyser.fftSize);
+   node.connect(analyser);analyser.connect(ctx.destination);
+  });
+  room.on('dataReceived',(data,p)=>{
+   if(p?.identity!=='agent'||done)return;
+   const m=JSON.parse(new TextDecoder().decode(data));
+   if(m.state==='end')return finish();
+   if(m.state==='listen')show('Слушаю. Скажи что-нибудь');
+   if(m.state==='live'){show('На связи · можно перебивать');endAt=Date.now()+1000*m.seconds}
+  });
+  mic=await LK.createLocalAudioTrack({echoCancellation:true,noiseSuppression:false,autoGainControl:false});
+  if(done){mic.stop();return}
+  timeout=setTimeout(()=>finish('Не удалось начать разговор'),62000);
+  await room.connect(info.url,info.grant);
+  if(done){await room.disconnect();return}
+  await room.localParticipant.publishTrack(mic);
+  if(done)return;
+  await signal('start');show('Соединяю…');by('mute').hidden=false;
+  beat=setInterval(()=>{
+   if(endAt){clearTimeout(timeout);const s=Math.max(0,Math.ceil((endAt-Date.now())/1000));clock(s);if(!s)return finish('Время звонка закончилось')}
+   signal('ping').catch(()=>finish('Связь потеряна'))
+  },1000)
+ }catch(e){finish(e.name==='NotAllowedError'?'Нужен доступ к микрофону':'Не удалось подключиться. Проверь приглашение.')}
+}
+by('start').onclick=begin;by('stop').onclick=()=>finish();
+by('mute').onclick=async()=>{if(!mic)return;try{if(mic.isMuted)await mic.unmute();else await mic.mute();
+ by('mute').textContent=mic.isMuted?'Включить микрофон':'Выключить микрофон'}catch{finish()}};
+addEventListener('pagehide',()=>finish());
+(async()=>{
+ if(!auth||!code)return;
+ try{
+  info=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
+  if(info.url!=='wss://sfu.harma.cc'||!info.url.startsWith('wss://'))throw Error();
+  const title={voice:'Голос',mask:'3D',real:'Видеоаватар'}[info.mode];
+  const minutes=info.seconds/60;
+  const price=Number(info.rate)?'до $'+(minutes*Number(info.rate)).toFixed(2):'бесплатно';
+  by('rate').textContent=title+' · '+minutes+' мин · '+price;clock(info.seconds);
+  by('terms').textContent=(Number(info.rate)?'$'+info.rate+' за начатую минуту с первого ответа. ':'Одна проба, без автопродления. ')+
+   'Голос передаётся Gemini Live.'+(info.mode==='real'?' Звук ИИ передаётся LiveAvatar.':'');
+  show('Подготовка звонка…');
+  await load('https://cdn.jsdelivr.net/npm/livekit-client@2.7.2/dist/livekit-client.umd.min.js','9jsiWNiDmRiNG3DSrc8fHlmjO9xTQQa2+f7J1W2tuo82rV7FDtRl4GjfUg6CD2Q8');
+  if(info.mode==='mask'){
+    await load('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js','qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O');
+    scene3d=character()
+  }
+  animate(0);show('Камера выключена · микрофон по нажатию');
+  by('start').textContent=Number(info.rate)?'Подтвердить и позвонить':'Начать бесплатно';
+  by('start').hidden=false
+ }catch{show('Режим недоступен. Проверь соединение или выбери голос.')}
+})();
+</script></body></html>
