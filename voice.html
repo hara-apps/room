@@ -51,7 +51,7 @@ details{margin-top:16px}summary{cursor:pointer;color:#dbcaff;font-weight:600}
 <svg viewBox="0 0 240 100" aria-hidden="true" fill="none" stroke="#90ffda" stroke-width="8" stroke-linecap="round">
 <path d="M10 48v4M26 40v20M42 30v40M58 44v12M74 22v56M90 8v84M106 27v46M122 39v22M138 16v68M154 24v52M170 40v20M186 31v38M202 43v14M218 48v4"/></svg>
 <h1>Войти в комнату</h1>
-<p>Введи ссылку, имя или шесть цифр. Можно без Telegram.</p>
+<p>В открытую комнату можно войти без кода и Telegram. Введи ссылку, имя или номер комнаты.</p>
 <form class="row" id="join"><input id="room" aria-label="Комната" autocomplete="off" placeholder="Например, planerka или 123456" required maxlength="250" autocapitalize="off">
 <button class="primary">Войти →</button><button type="button" id="save">Сохранить</button></form>
 </div>
@@ -61,14 +61,15 @@ details{margin-top:16px}summary{cursor:pointer;color:#dbcaff;font-weight:600}
 <details><summary>Недавние звонки</summary><div id="history"></div><button id="clear">Очистить историю</button></details>
 </section>
 <section><h2>Мои комнаты</h2><p>Создать постоянную комнату или изменить доступ можно у <a id="bot" target="_blank" rel="noopener">Гробовщика</a> в разделе «Созвон → Мои комнаты».</p>
-<form id="pair" class="stack"><label for="code">Созвон → Код для входа</label>
+<details id="linkDevice"><summary>Подключить мой список комнат</summary><form id="pair" class="stack"><label for="code">Созвон → Код для списка комнат</label>
 <input id="code" type="password" maxlength="32" required autocomplete="off" placeholder="Одноразовый код из бота">
-<button>Подключить список на 30 дней</button></form>
+<button>Подключить список на 30 дней</button></form></details>
 <div id="mine"></div><button id="logout" hidden>Отключить это устройство</button>
-<small>Код открывает список комнат. Для входа может понадобиться PIN или разрешение владельца.</small></section>
+<small>У закрытой комнаты остаётся свой PIN или допуск владельца.</small></section>
 </div>
 <section><h2>Контакты</h2>
 <p>Выбери комнату для приглашения. Отправку ты подтвердишь в Telegram или в приложении сообщений.</p>
+<input id="filterContact" type="search" aria-label="Поиск контактов" placeholder="Имя, номер или @username" autocomplete="off" hidden>
 <select aria-label="Комната для приглашения" id="invite"></select>
 <div id="people"></div>
 <details id="add"><summary>Добавить контакт</summary>
@@ -76,7 +77,7 @@ details{margin-top:16px}summary{cursor:pointer;color:#dbcaff;font-weight:600}
 <button type="button" id="pick" hidden>Из телефонной книги</button>
 <input id="who" required maxlength="56" placeholder="Имя" aria-label="Имя" autocomplete="off">
 <input id="address" required maxlength="40" placeholder="@user или +7…" aria-label="Телефон или Telegram" autocomplete="off">
-<button>Сохранить контакт</button></form>
+<button>Сохранить контакт</button><button type="button" id="cancelEdit" hidden>Отменить правку</button></form>
 </details><small>Контакты, история и сохранённые комнаты остаются в этом браузере. На другом домене список будет отдельным.</small>
 <button id="wipe">Удалить местные данные</button>
 </section></div>
@@ -122,6 +123,7 @@ let owned=[], numbers=new Map();
 $('save').onclick=()=>{const p=entered();if(p)save('stars',Array.from(new Set([p,...paths('stars')])))};
 $('clear').onclick=()=>save('history',[]);
 $('wipe').onclick=()=>{if(confirm('Удалить контакты, историю и сохранённые комнаты в этом браузере?')){
+  endEdit();
   for(const k of ['contacts','history','stars'])save(k,[]);
 }};
 function item(list,label){
@@ -163,7 +165,11 @@ function draw(){
   sel.value=previous; if(sel.selectedIndex<0)sel.selectedIndex=0;
   $('people').replaceChildren();
   const people=read('contacts').filter(c=>c&&validAddr(c.addr)&&typeof c.name==='string');
+  const filter=$('filterContact'), query=filter.value.trim().toLowerCase();
+  filter.hidden=!people.length;
+  if(!people.length)filter.value='';
   for(const c of people){
+    if(query && !(c.name+' '+c.addr).toLowerCase().includes(query))continue;
     const row=item($('people'),c.name+' · '+c.addr);
     action(row,'Пригласить',()=>{
       const p=roomPath(sel.value);if(!p){note('Выбери сохранённую или недавнюю комнату.');return}
@@ -171,15 +177,33 @@ function draw(){
       if(c.addr.startsWith('@'))location.assign('https://t.me/'+c.addr.slice(1)+'?text='+text);
       else location.assign('sms:'+c.addr+(/iPhone|iPad/.test(navigator.userAgent)?'&':'?')+'body='+text);
     });
-    action(row,'Удалить',()=>save('contacts',people.filter(v=>v!==c)));
+    action(row,'Изменить',()=>{
+      editing=c.addr;$('add').open=true;$('cancelEdit').hidden=false;
+      $('who').value=c.name;$('address').value=c.addr;$('who').focus();
+    });
+    action(row,'Удалить',()=>{
+      if(editing===c.addr)endEdit();
+      save('contacts',people.filter(v=>v!==c));
+    });
   }
 }
+let editing='';
+function endEdit(){
+  editing='';$('newContact').reset();$('add').open=false;$('cancelEdit').hidden=true;
+}
+$('cancelEdit').onclick=endEdit;
+$('filterContact').oninput=draw;
 $('newContact').onsubmit=e=>{
   e.preventDefault();
   const name=$('who').value.trim(),addr=$('address').value.trim().replace(/[ ()-]/g,'');
   if(!name||!validAddr(addr)){note('Укажи имя и телефон или @username.');return}
-  if(save('contacts',[{name,addr},...read('contacts').filter(x=>x&&x.addr!==addr)])){
-    e.target.reset();$('add').open=false;note('Контакт сохранён в этом браузере.');
+  const old=read('contacts');
+  if(old.some(x=>x&&x.addr!==editing&&String(x.addr).toLowerCase()===addr.toLowerCase())){
+    note('Такой контакт уже есть. Выбери «Изменить».');return;
+  }
+  $('filterContact').value='';
+  if(save('contacts',[{name,addr},...old.filter(x=>x&&x.addr!==editing)])){
+    endEdit();note('Контакт сохранён в этом браузере.');
   }
 };
 if(navigator.contacts?.select){
@@ -201,9 +225,9 @@ async function rooms(){
     const data=await api('rooms');
     numbers=new Map(data.rooms.filter(r=>/^\d{6}$/.test(r.num)).map(r=>['/r/'+r.slug,r.num]));
     owned=data.rooms.map(r=>roomPath('/r/'+r.slug)).filter(Boolean);
-    $('logout').hidden=false;$('pair').hidden=true;
+    $('logout').hidden=false;$('pair').hidden=true;$('linkDevice').hidden=true;
   }catch(e){
-    owned=[];numbers.clear();$('logout').hidden=true;$('pair').hidden=false;
+    owned=[];numbers.clear();$('logout').hidden=true;$('pair').hidden=false;$('linkDevice').hidden=false;
     if(e.message!=='403')note('Список комнат недоступен. Можно войти по ссылке.');
   }
   draw();
